@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>番組表</title>
   <script src="https://unpkg.com/lucide@latest"></script>
   <style>
@@ -31,6 +31,10 @@
     }
 
     * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    /* 入力欄は16px未満だとiPhoneが勝手に拡大するので全て16px以上に */
+    input, select, textarea { font-size: 16px; }
+    body { touch-action: manipulation; }
 
     body {
       font-family: var(--font);
@@ -784,18 +788,27 @@
       transform: translateX(-50%) translateY(0);
     }
 
-    .g-ニュース報道 { background: #007FC4; }
-    .g-アニメ特撮 { background: #D85992; }
-    .g-スポーツ { background: #0000ff; }
-    .g-ドキュメンタリー教養 { background: #7fffd4; color: #111; }
-    .g-ドラマ { background: #ff0000; }
-    .g-バラエティ { background: #ff7f50; }
-    .g-映画 { background: #632200; }
-    .g-音楽 { background: #8200ce; }
-    .g-劇場公演 { background: #00998c; }
-    .g-趣味教育 { background: #00aa33; }
-    .g-情報ワイドショー { background: #de7cff; color: #111; }
-    .g-福祉 { background: #a2db30; color: #111; }
+    .g-ニュース報道 { background: #368BFB; }
+    .g-アニメ特撮 { background: #FB4785; }
+    .g-スポーツ { background: #0C39FC; }
+    .g-ドキュメンタリー教養 { background: #67C3B2; }
+    .g-ドラマ { background: #FB0300; }
+    .g-バラエティ { background: #FC7C05; }
+    .g-映画 { background: #742201; }
+    .g-音楽 { background: #9231FC; }
+    .g-劇場公演 { background: #419C8B; }
+    .g-趣味教育 { background: #0EB23D; }
+    .g-情報ワイドショー { background: #D59AE7; }
+    .g-福祉 { background: #D0CD32; }
+
+    /* 明るい色の上ではマークを濃い色にして見分けやすく */
+    .g-ドキュメンタリー教養, .g-バラエティ, .g-情報ワイドショー, .g-福祉 { color: #1a1a1a; }
+
+    /* 背景と同化して識別しにくいものだけ、近い色の細いアウトラインを付ける */
+    body:not(.light) .g-映画 { box-shadow: inset 0 0 0 1px #C97A3D; }
+    body.light .g-ドキュメンタリー教養 { box-shadow: inset 0 0 0 1px #3E8F7D; }
+    body.light .g-情報ワイドショー { box-shadow: inset 0 0 0 1px #A86BC0; }
+    body.light .g-福祉 { box-shadow: inset 0 0 0 1px #9C991F; }
 
     @media (max-width: 600px) {
       .program-item { grid-template-columns: 70px 26px 1fr; }
@@ -1052,7 +1065,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "1.3.2";
+    const APP_VERSION = "1.4.0";
 
     // 番組は日付ごとに登録される。週を前後に移動して、昔の週や先の週の編成も作れる。
     const DAY_LABELS = ["月", "火", "水", "木", "金", "土", "日"];
