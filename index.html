@@ -1,0 +1,1596 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>番組表</title>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap');
+
+    :root {
+      --bg: #0d0d12;
+      --card: #16161f;
+      --border: #2a2a3a;
+      --text: #e8e8f0;
+      --muted: #8888a0;
+      --accent: #4a9eff;
+      --accent-dark: #1a2a4a;
+      --menu-bg: #14141c;
+    }
+
+    body.light {
+      --bg: #f4f5f7;
+      --card: #ffffff;
+      --border: #e0e0e8;
+      --text: #1a1a2e;
+      --muted: #6b6b80;
+      --accent-dark: #e8f0fe;
+      --menu-bg: #ffffff;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Noto Sans JP', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      min-height: 100vh;
+      transition: background 0.25s, color 0.25s;
+    }
+
+    .app {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+      gap: 12px;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .logo-mark {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 18px;
+      color: white;
+      flex-shrink: 0;
+      overflow: hidden;
+      background: var(--accent);
+    }
+
+    .logo-mark img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .logo h1 {
+      font-size: 18px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .logo p {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .icon-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .icon-btn:hover {
+      background: var(--accent-dark);
+    }
+
+    /* アイコンが読み込めたら代わりの文字は消す */
+    .icon-btn:has(svg) .icon-fallback { display: none; }
+
+    /* Hamburger Menu */
+    .menu-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 900;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s;
+    }
+
+    .menu-overlay.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .side-menu {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: 300px;
+      max-width: 85vw;
+      height: 100%;
+      background: var(--menu-bg);
+      border-left: 1px solid var(--border);
+      z-index: 910;
+      transform: translateX(100%);
+      transition: transform 0.28s ease;
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+    }
+
+    .side-menu.show {
+      transform: translateX(0);
+    }
+
+    .menu-header {
+      padding: 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .menu-header h3 {
+      font-size: 16px;
+    }
+
+    .menu-section {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .menu-section-title {
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .menu-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 14px;
+      transition: background 0.15s;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      width: 100%;
+      text-align: left;
+      font-family: inherit;
+    }
+
+    .menu-item:hover {
+      background: var(--accent-dark);
+    }
+
+    .menu-item.active {
+      background: var(--accent-dark);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .menu-item i, .menu-item svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+
+    .channel-menu-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .ch-mini-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: white;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .ch-mini-mark img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .menu-footer {
+      padding: 14px 20px;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: auto;
+    }
+
+    /* Day tabs */
+    .day-tabs {
+      display: flex;
+      gap: 5px;
+      margin-bottom: 16px;
+      overflow-x: auto;
+    }
+
+    .day-tab {
+      flex: 1;
+      min-width: 64px;
+      padding: 10px 6px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      text-align: center;
+      cursor: pointer;
+      font-size: 13px;
+      user-select: none;
+    }
+
+    .day-tab.active {
+      background: var(--accent-dark);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .day-tab .date {
+      font-size: 10px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      min-height: 36px;
+    }
+
+    .btn {
+      padding: 9px 16px;
+      border-radius: 8px;
+      border: none;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-primary { background: var(--accent); color: white; }
+    .btn-secondary { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+    .btn-danger { background: #ff4757; color: white; }
+    .btn-icon {
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+    }
+
+    /* Schedule */
+    .schedule {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .program-item {
+      display: grid;
+      grid-template-columns: 86px 6px 1fr auto;
+      border-bottom: 1px solid var(--border);
+      min-height: 48px;
+    }
+
+    .program-item.editable { cursor: pointer; }
+    .program-item.editable:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+
+    .time-col {
+      padding: 10px 8px;
+      text-align: center;
+      background: color-mix(in srgb, var(--bg) 80%, #000);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 2px;
+    }
+
+    .time-start {
+      font-weight: 700;
+      color: var(--accent);
+      font-size: 14px;
+    }
+
+    .time-end { font-size: 11px; color: var(--muted); }
+
+    .genre-bar { width: 6px; }
+
+    .program-body {
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-width: 0;
+      gap: 4px;
+    }
+
+    .program-header {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .program-title {
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    .program-desc {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.4;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .symbols {
+      display: flex;
+      gap: 3px;
+      flex-wrap: wrap;
+    }
+
+    .symbol-box {
+      width: 18px;
+      height: 18px;
+      border: 1px solid var(--muted);
+      border-radius: 3px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text);
+      background: var(--bg);
+    }
+
+    .program-visual {
+      width: 72px;
+      height: 100%;
+      min-height: 52px;
+      object-fit: cover;
+      background: var(--bg);
+      border-left: 1px solid var(--border);
+    }
+
+    .empty-state {
+      padding: 50px 20px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    /* Modal */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.6);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      padding: 16px;
+    }
+
+    .modal-overlay.show { display: flex; }
+
+    .modal {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      width: 100%;
+      max-width: 520px;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 24px;
+    }
+
+    .modal h2 {
+      font-size: 18px;
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .form-group { margin-bottom: 14px; }
+    .form-group label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    .form-group input,
+    .form-group select,
+    .form-group textarea {
+      width: 100%;
+      padding: 9px 11px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 16px; /* iOSでタップ時にズームしない大きさ */
+    }
+
+    .form-group input:focus,
+    .form-group select:focus,
+    .form-group textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .form-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 20px;
+      justify-content: flex-end;
+      align-items: center;
+    }
+
+    /* Detail */
+    .detail-title-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .detail-title-row h2 {
+      font-size: 20px;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .detail-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px 20px;
+      margin-bottom: 16px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .detail-meta span {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .detail-meta .meta-label {
+      font-size: 11px;
+      opacity: 0.8;
+    }
+
+    .detail-visual {
+      margin-bottom: 18px;
+    }
+
+    .detail-visual img {
+      width: 100%;
+      max-height: 220px;
+      object-fit: cover;
+      border-radius: 10px;
+      display: block;
+    }
+
+    .detail-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 12px;
+    }
+
+    .detail-card .card-label {
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .detail-card .card-value {
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    .cast-list { display: flex; flex-direction: column; }
+
+    .cast-item {
+      display: flex;
+      gap: 10px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .cast-item:last-child { border-bottom: none; padding-bottom: 0; }
+    .cast-item:first-child { padding-top: 0; }
+
+    .cast-role {
+      font-size: 11px;
+      color: var(--muted);
+      min-width: 68px;
+      flex-shrink: 0;
+    }
+
+    .genre-color-sample {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      color: white;
+    }
+
+    .genre-color-sample svg {
+      width: 12px;
+      height: 12px;
+    }
+
+    .visual-preview-area { margin-top: 8px; }
+    .visual-preview-area img {
+      max-width: 100%;
+      max-height: 140px;
+      border-radius: 8px;
+      display: block;
+    }
+
+    /* Channel list in settings */
+    .channel-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .channel-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+
+    .channel-item .ch-mark {
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      color: white;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .channel-item .ch-mark img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .channel-item .ch-info { flex: 1; min-width: 0; }
+    .channel-item .ch-name { font-weight: 700; font-size: 14px; }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%) translateY(20px);
+      background: #2a2a3a;
+      color: #fff;
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-size: 13px;
+      max-width: 90vw;
+      text-align: center;
+      z-index: 2000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s, transform 0.25s;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .g-ニュース報道 { background: #007FC4; }
+    .g-アニメ特撮 { background: #D85992; }
+    .g-スポーツ { background: #0000ff; }
+    .g-ドキュメンタリー教養 { background: #7fffd4; color: #111 !important; }
+    .g-ドラマ { background: #ff0000; }
+    .g-バラエティ { background: #ff7f50; }
+    .g-映画 { background: #632200; }
+    .g-音楽 { background: #8200ce; }
+    .g-劇場公演 { background: #00998c; }
+    .g-趣味教育 { background: #00aa33; }
+    .g-情報ワイドショー { background: #de7cff; color: #111 !important; }
+    .g-福祉 { background: #a2db30; color: #111 !important; }
+
+    @media (max-width: 600px) {
+      .program-item { grid-template-columns: 70px 5px 1fr; }
+      .program-visual { display: none; }
+      .form-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="logo">
+        <div class="logo-mark" id="logoMark">D</div>
+        <div>
+          <h1 id="channelTitle">DTV 番組表</h1>
+          <p id="channelSub">Digital Television Network</p>
+        </div>
+      </div>
+
+      <button class="icon-btn" id="menuBtn" type="button" title="メニュー" aria-label="メニュー">
+        <span class="icon-fallback">☰</span>
+        <i data-lucide="menu"></i>
+      </button>
+    </header>
+
+    <div class="day-tabs" id="dayTabs"></div>
+
+    <div class="toolbar">
+      <div style="font-size:13px; color:var(--muted);" id="dayLabel">月曜日の番組</div>
+      <button class="btn btn-primary" id="addBtn" type="button" style="display:none;">
+        <i data-lucide="plus"></i> 番組を追加
+      </button>
+    </div>
+
+    <div class="schedule" id="schedule"></div>
+  </div>
+
+  <!-- Side Menu -->
+  <div class="menu-overlay" id="menuOverlay"></div>
+  <div class="side-menu" id="sideMenu">
+    <div class="menu-header">
+      <h3>メニュー</h3>
+      <button class="icon-btn" id="closeMenuBtn" type="button" style="width:34px;height:34px;">
+        <i data-lucide="x"></i>
+      </button>
+    </div>
+
+    <div class="menu-section">
+      <div class="menu-section-title">モード</div>
+      <button class="menu-item" id="menuViewBtn" type="button">
+        <i data-lucide="eye"></i> 閲覧モード
+      </button>
+      <button class="menu-item" id="menuEditBtn" type="button">
+        <i data-lucide="pencil"></i> 編集モード
+      </button>
+    </div>
+
+    <div class="menu-section">
+      <div class="menu-section-title">チャンネル</div>
+      <div id="menuChannelList"></div>
+      <button class="menu-item" id="menuChannelSettingBtn" type="button" style="margin-top:6px;">
+        <i data-lucide="settings-2"></i> チャンネル設定
+      </button>
+    </div>
+
+    <div class="menu-section">
+      <div class="menu-section-title">表示</div>
+      <button class="menu-item" id="menuThemeBtn" type="button">
+        <i data-lucide="moon" id="themeIcon"></i>
+        <span id="themeLabel">ライトモードに切替</span>
+      </button>
+    </div>
+
+    <div class="menu-footer" id="versionLabel"></div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- 番組編集モーダル -->
+  <div class="modal-overlay" id="editModal">
+    <div class="modal">
+      <h2 id="editModalTitle"><i data-lucide="tv"></i> 番組を追加</h2>
+      <form id="programForm">
+        <input type="hidden" id="editId">
+        <input type="hidden" id="fVisualData">
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>曜日</label>
+            <select id="fDay" required></select>
+          </div>
+          <div class="form-group">
+            <label>ジャンル</label>
+            <select id="fGenre" required>
+              <option value="ニュース／報道">ニュース／報道</option>
+              <option value="アニメ／特撮">アニメ／特撮</option>
+              <option value="スポーツ">スポーツ</option>
+              <option value="ドキュメンタリー／教養">ドキュメンタリー／教養</option>
+              <option value="ドラマ">ドラマ</option>
+              <option value="バラエティ">バラエティ</option>
+              <option value="映画">映画</option>
+              <option value="音楽">音楽</option>
+              <option value="劇場／公演">劇場／公演</option>
+              <option value="趣味／教育">趣味／教育</option>
+              <option value="情報／ワイドショー">情報／ワイドショー</option>
+              <option value="福祉">福祉</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>開始時間</label>
+            <input type="text" id="fStart" required placeholder="19:00" inputmode="numeric">
+          </div>
+          <div class="form-group">
+            <label>終了時間</label>
+            <input type="text" id="fEnd" required placeholder="20:00" inputmode="numeric">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>番組名</label>
+          <input type="text" id="fTitle" required>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>ラテ欄記号</label>
+            <input type="text" id="fSymbols" placeholder="生 新 字">
+          </div>
+          <div class="form-group">
+            <label>制作局</label>
+            <input type="text" id="fProduction">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>番組内容</label>
+          <textarea id="fDesc" rows="3"></textarea>
+        </div>
+
+        <div class="form-group">
+          <label>出演者（役割:名前 を1行ずつ）</label>
+          <textarea id="fCast" rows="3" placeholder="司会:なびっく"></textarea>
+        </div>
+
+        <div class="form-group">
+          <label>番組ビジュアル</label>
+          <input type="file" id="fVisualFile" accept="image/*">
+          <div class="visual-preview-area" id="visualPreviewArea"></div>
+        </div>
+
+        <div class="form-actions">
+          <button type="button" class="btn btn-danger btn-icon" id="deleteBtn" style="display:none; margin-right:auto;" title="削除">
+            <i data-lucide="trash-2"></i>
+          </button>
+          <button type="button" class="btn btn-secondary" id="cancelEditBtn">キャンセル</button>
+          <button type="submit" class="btn btn-primary">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 詳細モーダル -->
+  <div class="modal-overlay" id="detailModal">
+    <div class="modal">
+      <div id="detailContent"></div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-secondary" id="closeDetailBtn">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- チャンネル設定モーダル -->
+  <div class="modal-overlay" id="channelModal">
+    <div class="modal">
+      <h2><i data-lucide="settings-2"></i> チャンネル設定</h2>
+
+      <div class="channel-list" id="channelList"></div>
+
+      <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;">
+
+      <h3 style="font-size:15px; margin-bottom:12px;" id="chFormTitle">新しいチャンネルを追加</h3>
+      <form id="channelForm">
+        <input type="hidden" id="chEditId">
+        <input type="hidden" id="chLogoData">
+
+        <div class="form-group">
+          <label>チャンネル名</label>
+          <input type="text" id="chName" required placeholder="例: DTV">
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>ロゴ文字（画像がない場合）</label>
+            <input type="text" id="chMark" maxlength="2" placeholder="D">
+          </div>
+          <div class="form-group">
+            <label>テーマ色</label>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <input type="color" id="chColor" value="#4a9eff" style="width:48px;height:36px;padding:2px;cursor:pointer;border:none;background:transparent;">
+              <input type="text" id="chColorText" value="#4a9eff" style="flex:1;">
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>ロゴ画像（透過PNG推奨）</label>
+          <input type="file" id="chLogoFile" accept="image/png,image/webp,image/jpeg">
+          <div class="visual-preview-area" id="chLogoPreview"></div>
+        </div>
+
+        <div class="form-group">
+          <label>サブタイトル</label>
+          <input type="text" id="chSub" placeholder="任意">
+        </div>
+
+        <div class="form-actions">
+          <button type="button" class="btn btn-danger btn-icon" id="chDeleteBtn" style="display:none; margin-right:auto;" title="削除">
+            <i data-lucide="trash-2"></i>
+          </button>
+          <button type="button" class="btn btn-secondary" id="chCancelBtn">閉じる</button>
+          <button type="submit" class="btn btn-primary" id="chSaveBtn">追加</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const APP_VERSION = "1.0.0";
+
+    // 今週（月曜始まり）の日付を自動で作る。番組は曜日ごとに登録されるので、毎週同じ編成が表示される。
+    const DAY_LABELS = ["月", "火", "水", "木", "金", "土", "日"];
+    function buildWeek() {
+      const now = new Date();
+      const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      monday.setDate(monday.getDate() - ((now.getDay() + 6) % 7));
+      return DAY_LABELS.map((label, i) => {
+        const d = new Date(monday);
+        d.setDate(monday.getDate() + i);
+        return { label, date: (d.getMonth() + 1) + "/" + d.getDate() };
+      });
+    }
+    const DAYS = buildWeek();
+    const TODAY_INDEX = (new Date().getDay() + 6) % 7;
+
+    const GENRE_CLASS = {
+      "ニュース／報道": "g-ニュース報道",
+      "アニメ／特撮": "g-アニメ特撮",
+      "スポーツ": "g-スポーツ",
+      "ドキュメンタリー／教養": "g-ドキュメンタリー教養",
+      "ドラマ": "g-ドラマ",
+      "バラエティ": "g-バラエティ",
+      "映画": "g-映画",
+      "音楽": "g-音楽",
+      "劇場／公演": "g-劇場公演",
+      "趣味／教育": "g-趣味教育",
+      "情報／ワイドショー": "g-情報ワイドショー",
+      "福祉": "g-福祉",
+    };
+
+    const GENRE_ICONS = {
+      "ニュース／報道": "newspaper",
+      "アニメ／特撮": "wand-sparkles",
+      "スポーツ": "person-standing",
+      "ドキュメンタリー／教養": "heart",
+      "ドラマ": "drama",
+      "バラエティ": "sparkles",
+      "映画": "clapperboard",
+      "音楽": "music",
+      "劇場／公演": "drama",
+      "趣味／教育": "graduation-cap",
+      "情報／ワイドショー": "messages-square",
+      "福祉": "accessibility",
+    };
+
+    const DEFAULT_CHANNELS = [
+      { id: "dtv", name: "DTV", mark: "D", color: "#4a9eff", sub: "Digital Television Network", logo: "" },
+      { id: "star", name: "STAR", mark: "S", color: "#ff7b39", sub: "Star Television", logo: "" },
+    ];
+
+    let channels = [];
+    let currentChannelId = "dtv";
+    let programs = [];
+    let currentDay = TODAY_INDEX;
+    let isEditMode = false; // 最初は閲覧
+    let isLight = false;
+    let nextId = 1;
+    let nextChannelId = 1;
+
+    // 端末保存の窓口。保存に失敗したらメモリに保持して画面は止めず、警告を出す。
+    const store = (() => {
+      const mem = {};
+      let lastWarn = 0;
+      function warn() {
+        const now = Date.now();
+        if (now - lastWarn < 5000) return;
+        lastWarn = now;
+        showToast("端末への保存に失敗しました。このまま閉じると変更が消えます。画像を減らすか、ブラウザの空き容量を確認してください。");
+      }
+      return {
+        get(key) {
+          if (key in mem) return mem[key];
+          try { return localStorage.getItem(key); } catch (e) { return null; }
+        },
+        set(key, value) {
+          mem[key] = value;
+          try { localStorage.setItem(key, value); return true; }
+          catch (e) { warn(); return false; }
+        },
+        remove(key) {
+          delete mem[key];
+          try { localStorage.removeItem(key); } catch (e) {}
+        },
+      };
+    })();
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 4500);
+    }
+
+    function loadChannels() {
+      try {
+        const saved = store.get("tv_channels_v2");
+        channels = saved ? JSON.parse(saved) : JSON.parse(JSON.stringify(DEFAULT_CHANNELS));
+      } catch (e) {
+        channels = JSON.parse(JSON.stringify(DEFAULT_CHANNELS));
+      }
+      nextChannelId = 1;
+      channels.forEach(c => {
+        const n = parseInt((c.id || "").replace(/\D/g, ""), 10);
+        if (!isNaN(n) && n >= nextChannelId) nextChannelId = n + 1;
+      });
+    }
+
+    function saveChannels() {
+      store.set("tv_channels_v2", JSON.stringify(channels));
+    }
+
+    function getCurrentChannel() {
+      return channels.find(c => c.id === currentChannelId) || channels[0];
+    }
+
+    function applyTheme(ch) {
+      document.documentElement.style.setProperty("--accent", ch.color);
+      const r = parseInt(ch.color.slice(1,3),16);
+      const g = parseInt(ch.color.slice(3,5),16);
+      const b = parseInt(ch.color.slice(5,7),16);
+      // ライトモードでは白寄りの薄い色、ダークモードでは濃い色にする
+      const mix = (v) => isLight ? Math.round(v + (255 - v) * 0.85) : Math.round(v * 0.25);
+      document.documentElement.style.setProperty("--accent-dark", `rgb(${mix(r)},${mix(g)},${mix(b)})`);
+
+      const markEl = document.getElementById("logoMark");
+      if (ch.logo) {
+        markEl.innerHTML = `<img src="${ch.logo}" alt="">`;
+        markEl.style.background = "transparent";
+      } else {
+        markEl.textContent = ch.mark || "?";
+        markEl.style.background = ch.color;
+      }
+      document.getElementById("channelTitle").textContent = ch.name + " 番組表";
+      document.getElementById("channelSub").textContent = ch.sub || "";
+    }
+
+    function loadPrograms() {
+      programs = [];
+      try {
+        const saved = store.get("tv_programs_" + currentChannelId);
+        if (saved) programs = JSON.parse(saved);
+      } catch (e) {}
+      nextId = programs.length ? Math.max(...programs.map(p => p.id), 0) + 1 : 1;
+    }
+
+    function savePrograms() {
+      store.set("tv_programs_" + currentChannelId, JSON.stringify(programs));
+    }
+
+    function switchChannel(id) {
+      currentChannelId = id;
+      applyTheme(getCurrentChannel());
+      loadPrograms();
+      renderMenuChannels();
+      renderSchedule();
+      closeMenu();
+    }
+
+    function refreshIcons() {
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function timeToMinutes(t) {
+      if (!t) return 0;
+      const p = t.split(":");
+      return (parseInt(p[0],10)||0)*60 + (parseInt(p[1],10)||0);
+    }
+
+    // 「19:00」形式（深夜は25:00など30:00まで）だけを通す
+    function isValidTime(t) {
+      const m = /^(\d{1,2}):([0-5]\d)$/.exec((t || "").trim());
+      if (!m) return false;
+      const h = parseInt(m[1], 10);
+      return h <= 30 && !(h === 30 && m[2] !== "00");
+    }
+
+    function normalizeTime(t) {
+      const m = /^(\d{1,2}):([0-5]\d)$/.exec(t.trim());
+      return m ? m[1].padStart(2, "0") + ":" + m[2] : t.trim();
+    }
+
+    function escapeHtml(str) {
+      if (!str) return "";
+      return String(str).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+    }
+
+    function renderSymbols(s) {
+      if (!s) return "";
+      const chars = s.replace(/[、,]/g," ").split(/\s+/).filter(Boolean);
+      let out = [];
+      chars.forEach(c => c.length===1 ? out.push(c) : out.push(...c.split("")));
+      return out.map(c => `<span class="symbol-box">${escapeHtml(c)}</span>`).join("");
+    }
+
+    function parseCast(str) {
+      if (!str) return [];
+      return str.split("\n").map(l => l.trim()).filter(Boolean).map(line => {
+        const i = line.indexOf(":");
+        return i > 0 ? { role: line.slice(0,i).trim(), name: line.slice(i+1).trim() } : { role: "", name: line };
+      });
+    }
+
+    // 画像を縮小・圧縮してから保存する（端末保存の上限を超えないため）
+    function processImage(file, maxDim, keepAlpha, callback) {
+      const reader = new FileReader();
+      reader.onload = e => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          callback(keepAlpha ? canvas.toDataURL("image/png") : canvas.toDataURL("image/jpeg", 0.82));
+        };
+        img.onerror = () => callback(e.target.result);
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function openMenu() {
+      document.getElementById("menuOverlay").classList.add("show");
+      document.getElementById("sideMenu").classList.add("show");
+      renderMenuChannels();
+      updateModeMenu();
+      refreshIcons();
+    }
+
+    function closeMenu() {
+      document.getElementById("menuOverlay").classList.remove("show");
+      document.getElementById("sideMenu").classList.remove("show");
+    }
+
+    function renderMenuChannels() {
+      const el = document.getElementById("menuChannelList");
+      el.innerHTML = channels.map(c => `
+        <button class="menu-item ${c.id === currentChannelId ? "active" : ""}" data-ch="${c.id}" type="button">
+          <div class="ch-mini-mark" style="background:${c.logo ? "transparent" : c.color}">
+            ${c.logo ? `<img src="${c.logo}">` : escapeHtml(c.mark)}
+          </div>
+          ${escapeHtml(c.name)}
+        </button>
+      `).join("");
+
+      el.querySelectorAll("[data-ch]").forEach(btn => {
+        btn.onclick = () => switchChannel(btn.getAttribute("data-ch"));
+      });
+      refreshIcons();
+    }
+
+    function updateModeMenu() {
+      document.getElementById("menuViewBtn").classList.toggle("active", !isEditMode);
+      document.getElementById("menuEditBtn").classList.toggle("active", isEditMode);
+    }
+
+    function setMode(edit) {
+      isEditMode = edit;
+      document.getElementById("addBtn").style.display = edit ? "inline-flex" : "none";
+      updateModeMenu();
+      renderSchedule();
+      closeMenu();
+      refreshIcons();
+    }
+
+    function syncThemeButton() {
+      document.getElementById("themeLabel").textContent = isLight ? "ダークモードに切替" : "ライトモードに切替";
+      const icon = document.getElementById("themeIcon");
+      if (icon) icon.setAttribute("data-lucide", isLight ? "sun" : "moon");
+    }
+
+    function toggleTheme() {
+      isLight = !isLight;
+      document.body.classList.toggle("light", isLight);
+      syncThemeButton();
+      applyTheme(getCurrentChannel());
+      store.set("tv_theme", isLight ? "light" : "dark");
+      refreshIcons();
+    }
+
+    function renderDayTabs() {
+      const el = document.getElementById("dayTabs");
+      el.innerHTML = DAYS.map((d,i) => `
+        <div class="day-tab ${i===currentDay?"active":""}" data-day="${i}">
+          <div>${d.label}</div>
+          <div class="date">${d.date}</div>
+        </div>
+      `).join("");
+      document.getElementById("dayLabel").textContent = `${DAYS[currentDay].label}曜日（${DAYS[currentDay].date}）の番組`;
+      el.querySelectorAll(".day-tab").forEach(tab => {
+        tab.onclick = () => {
+          currentDay = parseInt(tab.dataset.day);
+          renderDayTabs();
+          renderSchedule();
+        };
+      });
+    }
+
+    function renderSchedule() {
+      const el = document.getElementById("schedule");
+      const list = programs.filter(p => p.day === currentDay).sort((a,b) => timeToMinutes(a.start)-timeToMinutes(b.start));
+
+      if (!list.length) {
+        el.innerHTML = `<div class="empty-state">この日の番組はまだありません。<br>${isEditMode ? "「番組を追加」から登録してください。" : ""}</div>`;
+        return;
+      }
+
+      el.innerHTML = list.map(p => {
+        const dur = Math.max(5, timeToMinutes(p.end) - timeToMinutes(p.start));
+        const height = Math.max(52, Math.round(dur * 1.2));
+        const gClass = GENRE_CLASS[p.genre] || "";
+        const visual = p.visual ? `<img class="program-visual" src="${p.visual}" onerror="this.style.display='none'">` : `<div class="program-visual"></div>`;
+
+        return `
+          <div class="program-item ${isEditMode?"editable":""}" data-id="${p.id}" style="min-height:${height}px">
+            <div class="time-col">
+              <div class="time-start">${escapeHtml(p.start)}</div>
+              <div class="time-end">〜${escapeHtml(p.end)}</div>
+            </div>
+            <div class="genre-bar ${gClass}"></div>
+            <div class="program-body">
+              <div class="program-header">
+                <span class="program-title">${escapeHtml(p.title)}</span>
+                <span class="symbols">${renderSymbols(p.symbols)}</span>
+              </div>
+              ${p.description ? `<div class="program-desc">${escapeHtml(p.description)}</div>` : ""}
+            </div>
+            ${visual}
+          </div>
+        `;
+      }).join("");
+
+      el.querySelectorAll(".program-item").forEach(item => {
+        item.onclick = () => {
+          const id = parseInt(item.dataset.id);
+          if (isEditMode) openEditModal(id);
+          else openDetailModal(id);
+        };
+      });
+    }
+
+    // Channel settings
+    function openChannelModal() {
+      closeMenu();
+      renderChannelList();
+      resetChannelForm();
+      document.getElementById("channelModal").classList.add("show");
+      refreshIcons();
+    }
+
+    function closeChannelModal() {
+      document.getElementById("channelModal").classList.remove("show");
+    }
+
+    function renderChannelList() {
+      const el = document.getElementById("channelList");
+      el.innerHTML = channels.map(c => `
+        <div class="channel-item">
+          <div class="ch-mark" style="background:${c.logo ? "transparent" : c.color}">
+            ${c.logo ? `<img src="${c.logo}">` : escapeHtml(c.mark)}
+          </div>
+          <div class="ch-info">
+            <div class="ch-name">${escapeHtml(c.name)}</div>
+            <div style="font-size:11px;color:var(--muted)">${escapeHtml(c.sub||"")}</div>
+          </div>
+          <button type="button" class="btn btn-secondary btn-icon" data-edit="${c.id}" title="編集">
+            <i data-lucide="pencil"></i>
+          </button>
+        </div>
+      `).join("");
+
+      el.querySelectorAll("[data-edit]").forEach(btn => {
+        btn.onclick = () => editChannel(btn.dataset.edit);
+      });
+      refreshIcons();
+    }
+
+    function resetChannelForm() {
+      document.getElementById("chEditId").value = "";
+      document.getElementById("chFormTitle").textContent = "新しいチャンネルを追加";
+      document.getElementById("chName").value = "";
+      document.getElementById("chMark").value = "";
+      document.getElementById("chColor").value = "#4a9eff";
+      document.getElementById("chColorText").value = "#4a9eff";
+      document.getElementById("chSub").value = "";
+      document.getElementById("chLogoData").value = "";
+      document.getElementById("chLogoPreview").innerHTML = "";
+      document.getElementById("chLogoFile").value = "";
+      document.getElementById("chDeleteBtn").style.display = "none";
+      document.getElementById("chSaveBtn").textContent = "追加";
+    }
+
+    function editChannel(id) {
+      const ch = channels.find(c => c.id === id);
+      if (!ch) return;
+      document.getElementById("chEditId").value = ch.id;
+      document.getElementById("chFormTitle").textContent = "チャンネルを編集";
+      document.getElementById("chName").value = ch.name;
+      document.getElementById("chMark").value = ch.mark || "";
+      document.getElementById("chColor").value = ch.color;
+      document.getElementById("chColorText").value = ch.color;
+      document.getElementById("chSub").value = ch.sub || "";
+      document.getElementById("chLogoData").value = ch.logo || "";
+      document.getElementById("chLogoPreview").innerHTML = ch.logo ? `<img src="${ch.logo}">` : "";
+      document.getElementById("chDeleteBtn").style.display = channels.length > 1 ? "inline-flex" : "none";
+      document.getElementById("chSaveBtn").textContent = "更新";
+      refreshIcons();
+    }
+
+    function saveChannel(e) {
+      e.preventDefault();
+      const id = document.getElementById("chEditId").value;
+      const name = document.getElementById("chName").value.trim();
+      const mark = document.getElementById("chMark").value.trim().slice(0,2) || name.charAt(0);
+      const color = document.getElementById("chColor").value;
+      const sub = document.getElementById("chSub").value.trim();
+      const logo = document.getElementById("chLogoData").value;
+
+      if (!name) { alert("チャンネル名は必須です"); return; }
+
+      if (id) {
+        const idx = channels.findIndex(c => c.id === id);
+        if (idx !== -1) channels[idx] = { ...channels[idx], name, mark, color, sub, logo };
+      } else {
+        const newId = "ch" + (nextChannelId++);
+        channels.push({ id: newId, name, mark, color, sub, logo });
+        currentChannelId = newId;
+      }
+
+      saveChannels();
+      renderChannelList();
+      applyTheme(getCurrentChannel());
+      loadPrograms();
+      renderSchedule();
+      resetChannelForm();
+    }
+
+    function deleteChannel() {
+      const id = document.getElementById("chEditId").value;
+      if (!id || channels.length <= 1) return;
+      if (!confirm("このチャンネルを削除しますか？\n番組データも消えます。")) return;
+      channels = channels.filter(c => c.id !== id);
+      store.remove("tv_programs_" + id);
+      saveChannels();
+      if (currentChannelId === id) {
+        currentChannelId = channels[0].id;
+        applyTheme(getCurrentChannel());
+        loadPrograms();
+        renderSchedule();
+      }
+      renderChannelList();
+      resetChannelForm();
+    }
+
+    // Program modals
+    function openEditModal(id) {
+      document.getElementById("programForm").reset();
+      document.getElementById("editId").value = "";
+      document.getElementById("deleteBtn").style.display = "none";
+      document.getElementById("editModalTitle").innerHTML = `<i data-lucide="tv"></i> 番組を追加`;
+      document.getElementById("fDay").value = currentDay;
+      document.getElementById("fProduction").value = getCurrentChannel().name;
+      document.getElementById("fStart").value = "19:00";
+      document.getElementById("fEnd").value = "20:00";
+      document.getElementById("fVisualData").value = "";
+      document.getElementById("visualPreviewArea").innerHTML = "";
+
+      if (id) {
+        const p = programs.find(x => x.id === id);
+        if (p) {
+          document.getElementById("editId").value = p.id;
+          document.getElementById("editModalTitle").innerHTML = `<i data-lucide="pencil"></i> 番組を編集`;
+          document.getElementById("deleteBtn").style.display = "inline-flex";
+          document.getElementById("fDay").value = p.day;
+          document.getElementById("fGenre").value = p.genre;
+          document.getElementById("fStart").value = p.start;
+          document.getElementById("fEnd").value = p.end;
+          document.getElementById("fTitle").value = p.title;
+          document.getElementById("fSymbols").value = p.symbols || "";
+          document.getElementById("fProduction").value = p.production || getCurrentChannel().name;
+          document.getElementById("fDesc").value = p.description || "";
+          document.getElementById("fCast").value = p.cast || "";
+          document.getElementById("fVisualData").value = p.visual || "";
+          if (p.visual) document.getElementById("visualPreviewArea").innerHTML = `<img src="${p.visual}">`;
+        }
+      }
+      document.getElementById("editModal").classList.add("show");
+      refreshIcons();
+    }
+
+    function closeEditModal() {
+      document.getElementById("editModal").classList.remove("show");
+    }
+
+    function saveProgram(e) {
+      e.preventDefault();
+      const startRaw = document.getElementById("fStart").value.trim();
+      const endRaw = document.getElementById("fEnd").value.trim();
+      if (!isValidTime(startRaw) || !isValidTime(endRaw)) {
+        alert("時間は「19:00」の形で入力してください（深夜は25:00など、30:00まで）");
+        return;
+      }
+      const start = normalizeTime(startRaw);
+      const end = normalizeTime(endRaw);
+      if (timeToMinutes(end) <= timeToMinutes(start)) {
+        alert("終了時間は開始時間より後にしてください");
+        return;
+      }
+
+      const id = document.getElementById("editId").value;
+      const data = {
+        day: parseInt(document.getElementById("fDay").value),
+        start, end,
+        genre: document.getElementById("fGenre").value,
+        symbols: document.getElementById("fSymbols").value.trim(),
+        production: document.getElementById("fProduction").value.trim() || getCurrentChannel().name,
+        title: document.getElementById("fTitle").value.trim(),
+        description: document.getElementById("fDesc").value.trim(),
+        cast: document.getElementById("fCast").value.trim(),
+        visual: document.getElementById("fVisualData").value || "",
+      };
+
+      const overlap = programs.find(p =>
+        p.day === data.day &&
+        String(p.id) !== String(id) &&
+        timeToMinutes(p.start) < timeToMinutes(data.end) &&
+        timeToMinutes(data.start) < timeToMinutes(p.end)
+      );
+      if (overlap && !confirm(`同じ曜日の「${overlap.title}」（${overlap.start}〜${overlap.end}）と時間が重なっています。このまま保存しますか？`)) {
+        return;
+      }
+
+      if (id) {
+        const idx = programs.findIndex(p => p.id === parseInt(id));
+        if (idx !== -1) programs[idx] = { ...programs[idx], ...data };
+      } else {
+        programs.push({ id: nextId++, ...data });
+      }
+      savePrograms();
+      closeEditModal();
+      if (data.day === currentDay) renderSchedule();
+      else {
+        currentDay = data.day;
+        renderDayTabs();
+        renderSchedule();
+      }
+    }
+
+    function deleteProgram() {
+      const id = parseInt(document.getElementById("editId").value);
+      if (!confirm("この番組を削除しますか？")) return;
+      programs = programs.filter(p => p.id !== id);
+      savePrograms();
+      closeEditModal();
+      renderSchedule();
+    }
+
+    function openDetailModal(id) {
+      const p = programs.find(x => x.id === id);
+      if (!p) return;
+      const gClass = GENRE_CLASS[p.genre] || "";
+      const iconName = GENRE_ICONS[p.genre] || "tv";
+      const castList = parseCast(p.cast);
+      const ch = getCurrentChannel();
+
+      let html = `
+        <div class="detail-title-row">
+          <h2>${escapeHtml(p.title)}</h2>
+          ${p.symbols ? `<span class="symbols">${renderSymbols(p.symbols)}</span>` : ""}
+        </div>
+        <div class="detail-meta">
+          <span><span class="meta-label">放送時間</span> ${escapeHtml(p.start)} 〜 ${escapeHtml(p.end)}</span>
+          <span>
+            <span class="meta-label">ジャンル</span>
+            <span class="genre-color-sample ${gClass}"><i data-lucide="${iconName}"></i></span>
+            ${escapeHtml(p.genre)}
+          </span>
+          <span><span class="meta-label">制作局</span> ${escapeHtml(p.production || ch.name)}</span>
+        </div>
+      `;
+
+      if (p.visual) {
+        html += `<div class="detail-visual"><img src="${p.visual}" onerror="this.parentElement.style.display='none'"></div>`;
+      }
+      if (p.description) {
+        html += `<div class="detail-card"><div class="card-label">番組内容</div><div class="card-value">${escapeHtml(p.description)}</div></div>`;
+      }
+      if (castList.length) {
+        html += `<div class="detail-card"><div class="card-label">出演者</div><div class="cast-list">
+          ${castList.map(c => `<div class="cast-item">${c.role?`<span class="cast-role">${escapeHtml(c.role)}</span>`:""}<span>${escapeHtml(c.name)}</span></div>`).join("")}
+        </div></div>`;
+      }
+
+      document.getElementById("detailContent").innerHTML = html;
+      document.getElementById("detailModal").classList.add("show");
+      refreshIcons();
+    }
+
+    function closeDetailModal() {
+      document.getElementById("detailModal").classList.remove("show");
+    }
+
+    function setupFileInputs() {
+      document.getElementById("fVisualFile").onchange = function() {
+        const file = this.files[0];
+        if (!file) return;
+        if (file.size > 10*1024*1024) { alert("10MB以下にしてください"); return; }
+        processImage(file, 960, false, dataUrl => {
+          document.getElementById("fVisualData").value = dataUrl;
+          document.getElementById("visualPreviewArea").innerHTML = `<img src="${dataUrl}">`;
+        });
+      };
+
+      document.getElementById("chLogoFile").onchange = function() {
+        const file = this.files[0];
+        if (!file) return;
+        if (file.size > 10*1024*1024) { alert("10MB以下にしてください"); return; }
+        processImage(file, 400, file.type !== "image/jpeg", dataUrl => {
+          document.getElementById("chLogoData").value = dataUrl;
+          document.getElementById("chLogoPreview").innerHTML = `<img src="${dataUrl}" style="max-height:80px;background:#333;padding:8px;border-radius:8px;">`;
+        });
+      };
+
+      document.getElementById("chColor").oninput = function() {
+        document.getElementById("chColorText").value = this.value;
+      };
+      document.getElementById("chColorText").oninput = function() {
+        if (/^#[0-9A-Fa-f]{6}$/.test(this.value)) document.getElementById("chColor").value = this.value;
+      };
+    }
+
+    function init() {
+      loadChannels();
+      if (!channels.find(c => c.id === currentChannelId)) currentChannelId = channels[0].id;
+
+      if (store.get("tv_theme") === "light") {
+        isLight = true;
+        document.body.classList.add("light");
+      }
+      syncThemeButton();
+      document.getElementById("versionLabel").textContent = "Ver." + APP_VERSION;
+      document.getElementById("fDay").innerHTML = DAYS.map((d, i) =>
+        `<option value="${i}">${d.label} ${d.date}</option>`).join("");
+
+      applyTheme(getCurrentChannel());
+      loadPrograms();
+      renderDayTabs();
+      renderSchedule();
+      setupFileInputs();
+
+      // Events
+      document.getElementById("menuBtn").onclick = openMenu;
+      document.getElementById("closeMenuBtn").onclick = closeMenu;
+      document.getElementById("menuOverlay").onclick = closeMenu;
+      document.getElementById("menuViewBtn").onclick = () => setMode(false);
+      document.getElementById("menuEditBtn").onclick = () => setMode(true);
+      document.getElementById("menuChannelSettingBtn").onclick = openChannelModal;
+      document.getElementById("menuThemeBtn").onclick = toggleTheme;
+      document.getElementById("addBtn").onclick = () => openEditModal();
+
+      document.getElementById("cancelEditBtn").onclick = closeEditModal;
+      document.getElementById("deleteBtn").onclick = deleteProgram;
+      document.getElementById("closeDetailBtn").onclick = closeDetailModal;
+      document.getElementById("programForm").onsubmit = saveProgram;
+
+      document.getElementById("chCancelBtn").onclick = closeChannelModal;
+      document.getElementById("chDeleteBtn").onclick = deleteChannel;
+      document.getElementById("channelForm").onsubmit = saveChannel;
+
+      document.getElementById("editModal").onclick = e => { if (e.target === e.currentTarget) closeEditModal(); };
+      document.getElementById("detailModal").onclick = e => { if (e.target === e.currentTarget) closeDetailModal(); };
+      document.getElementById("channelModal").onclick = e => { if (e.target === e.currentTarget) closeChannelModal(); };
+
+      refreshIcons();
+    }
+
+    init();
+  </script>
+</body>
+</html>
