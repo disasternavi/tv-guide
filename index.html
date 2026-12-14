@@ -83,6 +83,20 @@
       object-fit: contain;
     }
 
+    /* 横長ロゴ画像があるときは横に広げる */
+    .logo-mark.has-logo {
+      width: auto;
+      max-width: 180px;
+      background: transparent;
+    }
+
+    .logo-mark.has-logo img {
+      width: auto;
+      max-width: 180px;
+      height: 44px;
+      object-fit: contain;
+    }
+
     .logo h1 {
       font-size: 18px;
       font-weight: 700;
@@ -238,11 +252,73 @@
       object-fit: contain;
     }
 
+    .ch-mini-mark.has-logo {
+      width: auto;
+      max-width: 90px;
+      background: transparent;
+    }
+
+    .ch-mini-mark.has-logo img {
+      width: auto;
+      max-width: 90px;
+      height: 28px;
+      object-fit: contain;
+    }
+
     .menu-footer {
       padding: 14px 20px;
       font-size: 11px;
       color: var(--muted);
       margin-top: auto;
+    }
+
+    /* Week navigation */
+    .week-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .week-btn {
+      padding: 7px 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .week-btn:hover { background: var(--accent-dark); }
+
+    #weekLabel {
+      font-size: 13px;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    .week-tools {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-bottom: 12px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .week-tools input[type="date"] {
+      padding: 5px 8px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 16px;
     }
 
     /* Day tabs */
@@ -640,6 +716,19 @@
       object-fit: contain;
     }
 
+    .channel-item .ch-mark.has-logo {
+      width: auto;
+      max-width: 120px;
+      background: transparent;
+    }
+
+    .channel-item .ch-mark.has-logo img {
+      width: auto;
+      max-width: 120px;
+      height: 40px;
+      object-fit: contain;
+    }
+
     .channel-item .ch-info { flex: 1; min-width: 0; }
     .channel-item .ch-name { font-weight: 700; font-size: 14px; }
 
@@ -705,6 +794,16 @@
       </button>
     </header>
 
+    <div class="week-nav">
+      <button class="week-btn" id="prevWeekBtn" type="button">‹ 前の週</button>
+      <div id="weekLabel"></div>
+      <button class="week-btn" id="nextWeekBtn" type="button">次の週 ›</button>
+    </div>
+    <div class="week-tools">
+      <button class="week-btn" id="thisWeekBtn" type="button" style="display:none;">今週に戻る</button>
+      <label>日付へ移動 <input type="date" id="jumpDate"></label>
+    </div>
+
     <div class="day-tabs" id="dayTabs"></div>
 
     <div class="toolbar">
@@ -742,6 +841,16 @@
       <div id="menuChannelList"></div>
       <button class="menu-item" id="menuChannelSettingBtn" type="button" style="margin-top:6px;">
         <i data-lucide="settings-2"></i> チャンネル設定
+      </button>
+    </div>
+
+    <div class="menu-section" id="menuEditSection" style="display:none;">
+      <div class="menu-section-title">編成のコピー</div>
+      <button class="menu-item" id="copyPrevWeekBtn" type="button">
+        <i data-lucide="copy"></i> この週を前の週にコピー
+      </button>
+      <button class="menu-item" id="copyNextWeekBtn" type="button">
+        <i data-lucide="copy"></i> この週を次の週にコピー
       </button>
     </div>
 
@@ -889,7 +998,7 @@
 
         <div class="form-group">
           <label>ロゴ画像（透過PNG推奨）</label>
-          <input type="file" id="chLogoFile" accept="image/png,image/webp,image/jpeg">
+          <input type="file" id="chLogoFile" accept="image/*">
           <div class="visual-preview-area" id="chLogoPreview"></div>
         </div>
 
@@ -910,22 +1019,45 @@
   </div>
 
   <script>
-    const APP_VERSION = "1.0.0";
+    const APP_VERSION = "1.1.0";
 
-    // 今週（月曜始まり）の日付を自動で作る。番組は曜日ごとに登録されるので、毎週同じ編成が表示される。
+    // 番組は日付ごとに登録される。週を前後に移動して、昔の週や先の週の編成も作れる。
     const DAY_LABELS = ["月", "火", "水", "木", "金", "土", "日"];
-    function buildWeek() {
-      const now = new Date();
-      const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      monday.setDate(monday.getDate() - ((now.getDay() + 6) % 7));
+    const TODAY_INDEX = (new Date().getDay() + 6) % 7;
+
+    function mondayOf(date) {
+      const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+      d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+      return d;
+    }
+    function addDays(date, n) {
+      const d = new Date(date);
+      d.setDate(d.getDate() + n);
+      return d;
+    }
+    function isoOf(d) {
+      const pad = (v) => String(v).padStart(2, "0");
+      return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+    }
+    function parseIso(iso) {
+      const [y, m, d] = iso.split("-").map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    let viewMonday = mondayOf(new Date());
+    let DAYS = [];
+    function weekDays() {
       return DAY_LABELS.map((label, i) => {
-        const d = new Date(monday);
-        d.setDate(monday.getDate() + i);
-        return { label, date: (d.getMonth() + 1) + "/" + d.getDate() };
+        const d = addDays(viewMonday, i);
+        return {
+          label,
+          date: (d.getMonth() + 1) + "/" + d.getDate(),
+          full: d.getFullYear() + "/" + (d.getMonth() + 1) + "/" + d.getDate(),
+          iso: isoOf(d),
+        };
       });
     }
-    const DAYS = buildWeek();
-    const TODAY_INDEX = (new Date().getDay() + 6) % 7;
+    DAYS = weekDays();
 
     const GENRE_CLASS = {
       "ニュース／報道": "g-ニュース報道",
@@ -1039,6 +1171,7 @@
       document.documentElement.style.setProperty("--accent-dark", `rgb(${mix(r)},${mix(g)},${mix(b)})`);
 
       const markEl = document.getElementById("logoMark");
+      markEl.classList.toggle("has-logo", !!ch.logo);
       if (ch.logo) {
         markEl.innerHTML = `<img src="${ch.logo}" alt="">`;
         markEl.style.background = "transparent";
@@ -1057,6 +1190,15 @@
         if (saved) programs = JSON.parse(saved);
       } catch (e) {}
       nextId = programs.length ? Math.max(...programs.map(p => p.id), 0) + 1 : 1;
+      // 旧形式（曜日だけの登録）は今週の日付として引き継ぐ
+      let migrated = false;
+      programs.forEach(p => {
+        if (!p.date) {
+          p.date = isoOf(addDays(mondayOf(new Date()), p.day || 0));
+          migrated = true;
+        }
+      });
+      if (migrated) savePrograms();
     }
 
     function savePrograms() {
@@ -1152,7 +1294,7 @@
       const el = document.getElementById("menuChannelList");
       el.innerHTML = channels.map(c => `
         <button class="menu-item ${c.id === currentChannelId ? "active" : ""}" data-ch="${c.id}" type="button">
-          <div class="ch-mini-mark" style="background:${c.logo ? "transparent" : c.color}">
+          <div class="ch-mini-mark ${c.logo ? "has-logo" : ""}" style="background:${c.logo ? "transparent" : c.color}">
             ${c.logo ? `<img src="${c.logo}">` : escapeHtml(c.mark)}
           </div>
           ${escapeHtml(c.name)}
@@ -1172,6 +1314,7 @@
 
     function setMode(edit) {
       isEditMode = edit;
+      document.getElementById("menuEditSection").style.display = edit ? "block" : "none";
       document.getElementById("addBtn").style.display = edit ? "inline-flex" : "none";
       updateModeMenu();
       renderSchedule();
@@ -1195,6 +1338,7 @@
     }
 
     function renderDayTabs() {
+      DAYS = weekDays();
       const el = document.getElementById("dayTabs");
       el.innerHTML = DAYS.map((d,i) => `
         <div class="day-tab ${i===currentDay?"active":""}" data-day="${i}">
@@ -1202,7 +1346,14 @@
           <div class="date">${d.date}</div>
         </div>
       `).join("");
-      document.getElementById("dayLabel").textContent = `${DAYS[currentDay].label}曜日（${DAYS[currentDay].date}）の番組`;
+      const sun = addDays(viewMonday, 6);
+      document.getElementById("weekLabel").textContent =
+        `${viewMonday.getFullYear()}年${viewMonday.getMonth() + 1}月${viewMonday.getDate()}日 〜 ${sun.getMonth() + 1}月${sun.getDate()}日`;
+      document.getElementById("thisWeekBtn").style.display =
+        isoOf(viewMonday) === isoOf(mondayOf(new Date())) ? "none" : "inline-block";
+      document.getElementById("dayLabel").textContent = `${DAYS[currentDay].full}（${DAYS[currentDay].label}）の番組`;
+      document.getElementById("fDay").innerHTML = DAYS.map(d =>
+        `<option value="${d.iso}">${d.label} ${d.date}</option>`).join("");
       el.querySelectorAll(".day-tab").forEach(tab => {
         tab.onclick = () => {
           currentDay = parseInt(tab.dataset.day);
@@ -1212,9 +1363,38 @@
       });
     }
 
+    function moveWeek(offset) {
+      viewMonday = addDays(viewMonday, offset * 7);
+      renderDayTabs();
+      renderSchedule();
+    }
+
+    function copyWeek(offset) {
+      const srcIsos = DAYS.map(d => d.iso);
+      const src = programs.filter(p => srcIsos.includes(p.date));
+      if (!src.length) { alert("この週には番組がありません"); return; }
+      const targetMonday = addDays(viewMonday, offset * 7);
+      const targetIsos = DAY_LABELS.map((_, i) => isoOf(addDays(targetMonday, i)));
+      const existing = programs.filter(p => targetIsos.includes(p.date)).length;
+      const label = `${targetMonday.getFullYear()}年${targetMonday.getMonth() + 1}月${targetMonday.getDate()}日の週`;
+      const msg = existing
+        ? `${label}には既に${existing}件の番組があります。置き換えてコピーしますか？`
+        : `${label}にこの週の編成（${src.length}件）をコピーしますか？`;
+      if (!confirm(msg)) return;
+      programs = programs.filter(p => !targetIsos.includes(p.date));
+      src.forEach(p => {
+        const shifted = isoOf(addDays(parseIso(p.date), offset * 7));
+        programs.push({ ...p, id: nextId++, date: shifted });
+      });
+      savePrograms();
+      closeMenu();
+      moveWeek(offset);
+      showToast(label + "にコピーしました");
+    }
+
     function renderSchedule() {
       const el = document.getElementById("schedule");
-      const list = programs.filter(p => p.day === currentDay).sort((a,b) => timeToMinutes(a.start)-timeToMinutes(b.start));
+      const list = programs.filter(p => p.date === DAYS[currentDay].iso).sort((a,b) => timeToMinutes(a.start)-timeToMinutes(b.start));
 
       if (!list.length) {
         el.innerHTML = `<div class="empty-state">この日の番組はまだありません。<br>${isEditMode ? "「番組を追加」から登録してください。" : ""}</div>`;
@@ -1272,7 +1452,7 @@
       const el = document.getElementById("channelList");
       el.innerHTML = channels.map(c => `
         <div class="channel-item">
-          <div class="ch-mark" style="background:${c.logo ? "transparent" : c.color}">
+          <div class="ch-mark ${c.logo ? "has-logo" : ""}" style="background:${c.logo ? "transparent" : c.color}">
             ${c.logo ? `<img src="${c.logo}">` : escapeHtml(c.mark)}
           </div>
           <div class="ch-info">
@@ -1374,7 +1554,7 @@
       document.getElementById("editId").value = "";
       document.getElementById("deleteBtn").style.display = "none";
       document.getElementById("editModalTitle").innerHTML = `<i data-lucide="tv"></i> 番組を追加`;
-      document.getElementById("fDay").value = currentDay;
+      document.getElementById("fDay").value = DAYS[currentDay].iso;
       document.getElementById("fProduction").value = getCurrentChannel().name;
       document.getElementById("fStart").value = "19:00";
       document.getElementById("fEnd").value = "20:00";
@@ -1387,7 +1567,13 @@
           document.getElementById("editId").value = p.id;
           document.getElementById("editModalTitle").innerHTML = `<i data-lucide="pencil"></i> 番組を編集`;
           document.getElementById("deleteBtn").style.display = "inline-flex";
-          document.getElementById("fDay").value = p.day;
+          if (![...document.getElementById("fDay").options].some(o => o.value === p.date)) {
+            const opt = document.createElement("option");
+            opt.value = p.date;
+            opt.textContent = p.date;
+            document.getElementById("fDay").appendChild(opt);
+          }
+          document.getElementById("fDay").value = p.date;
           document.getElementById("fGenre").value = p.genre;
           document.getElementById("fStart").value = p.start;
           document.getElementById("fEnd").value = p.end;
@@ -1424,8 +1610,10 @@
       }
 
       const id = document.getElementById("editId").value;
+      const dateIso = document.getElementById("fDay").value;
       const data = {
-        day: parseInt(document.getElementById("fDay").value),
+        date: dateIso,
+        day: (parseIso(dateIso).getDay() + 6) % 7,
         start, end,
         genre: document.getElementById("fGenre").value,
         symbols: document.getElementById("fSymbols").value.trim(),
@@ -1437,7 +1625,7 @@
       };
 
       const overlap = programs.find(p =>
-        p.day === data.day &&
+        p.date === data.date &&
         String(p.id) !== String(id) &&
         timeToMinutes(p.start) < timeToMinutes(data.end) &&
         timeToMinutes(data.start) < timeToMinutes(p.end)
@@ -1454,8 +1642,13 @@
       }
       savePrograms();
       closeEditModal();
-      if (data.day === currentDay) renderSchedule();
-      else {
+      if (data.date === DAYS[currentDay].iso) renderSchedule();
+      else if (DAYS.some(d => d.iso === data.date)) {
+        currentDay = data.day;
+        renderDayTabs();
+        renderSchedule();
+      } else {
+        viewMonday = mondayOf(parseIso(data.date));
         currentDay = data.day;
         renderDayTabs();
         renderSchedule();
@@ -1531,7 +1724,7 @@
         const file = this.files[0];
         if (!file) return;
         if (file.size > 10*1024*1024) { alert("10MB以下にしてください"); return; }
-        processImage(file, 400, file.type !== "image/jpeg", dataUrl => {
+        processImage(file, 640, file.type !== "image/jpeg", dataUrl => {
           document.getElementById("chLogoData").value = dataUrl;
           document.getElementById("chLogoPreview").innerHTML = `<img src="${dataUrl}" style="max-height:80px;background:#333;padding:8px;border-radius:8px;">`;
         });
@@ -1555,8 +1748,6 @@
       }
       syncThemeButton();
       document.getElementById("versionLabel").textContent = "Ver." + APP_VERSION;
-      document.getElementById("fDay").innerHTML = DAYS.map((d, i) =>
-        `<option value="${i}">${d.label} ${d.date}</option>`).join("");
 
       applyTheme(getCurrentChannel());
       loadPrograms();
@@ -1573,6 +1764,24 @@
       document.getElementById("menuChannelSettingBtn").onclick = openChannelModal;
       document.getElementById("menuThemeBtn").onclick = toggleTheme;
       document.getElementById("addBtn").onclick = () => openEditModal();
+      document.getElementById("prevWeekBtn").onclick = () => moveWeek(-1);
+      document.getElementById("nextWeekBtn").onclick = () => moveWeek(1);
+      document.getElementById("thisWeekBtn").onclick = () => {
+        viewMonday = mondayOf(new Date());
+        currentDay = TODAY_INDEX;
+        renderDayTabs();
+        renderSchedule();
+      };
+      document.getElementById("jumpDate").onchange = function() {
+        if (!this.value) return;
+        const d = parseIso(this.value);
+        viewMonday = mondayOf(d);
+        currentDay = (d.getDay() + 6) % 7;
+        renderDayTabs();
+        renderSchedule();
+      };
+      document.getElementById("copyPrevWeekBtn").onclick = () => copyWeek(-1);
+      document.getElementById("copyNextWeekBtn").onclick = () => copyWeek(1);
 
       document.getElementById("cancelEditBtn").onclick = closeEditModal;
       document.getElementById("deleteBtn").onclick = deleteProgram;
