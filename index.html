@@ -975,6 +975,18 @@
       </div>
     </div>
 
+    <div class="menu-section">
+      <div class="menu-section-title">データ</div>
+      <button class="menu-item" id="exportBtn" type="button">
+        <i data-lucide="download"></i> バックアップを書き出す
+      </button>
+      <button class="menu-item" id="importBtn" type="button">
+        <i data-lucide="upload"></i> バックアップを読み込む
+      </button>
+      <input type="file" id="importFile" accept="application/json,.json" style="display:none;">
+      <div style="padding:6px 12px 2px;font-size:11px;color:var(--muted);" id="storageUsage"></div>
+    </div>
+
     <div class="menu-footer" id="versionLabel"></div>
   </div>
 
@@ -1135,7 +1147,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "1.7.1";
+    const APP_VERSION = "1.8.0";
 
     // 番組は日付ごとに登録される。週を前後に移動して、昔の週や先の週の編成も作れる。
     const DAY_LABELS = ["月", "火", "水", "木", "金", "土", "日"];
@@ -1458,11 +1470,88 @@
       reader.readAsDataURL(file);
     }
 
+    function buildBackup() {
+      const data = {
+        app: "tv-guide",
+        version: APP_VERSION,
+        exportedAt: new Date().toISOString(),
+        channels,
+        programs: {},
+        theme: store.get("tv_theme"),
+        font: store.get("tv_font"),
+        lastDate: store.get("tv_last_date"),
+      };
+      channels.forEach(c => {
+        try { data.programs[c.id] = JSON.parse(store.get("tv_programs_" + c.id) || "[]"); }
+        catch (e) { data.programs[c.id] = []; }
+      });
+      return data;
+    }
+
+    function exportBackup() {
+      const blob = new Blob([JSON.stringify(buildBackup(), null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      const d = new Date();
+      const pad = (v) => String(v).padStart(2, "0");
+      a.href = URL.createObjectURL(blob);
+      a.download = `tv-guide-backup-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      showToast("バックアップを書き出しました");
+    }
+
+    function applyBackup(data) {
+      if (!data || data.app !== "tv-guide" || !Array.isArray(data.channels) || !data.channels.length) {
+        alert("このファイルは番組表のバックアップではないようです");
+        return false;
+      }
+      channels = data.channels;
+      saveChannels();
+      Object.entries(data.programs || {}).forEach(([id, list]) => {
+        store.set("tv_programs_" + id, JSON.stringify(list));
+      });
+      if (data.theme) store.set("tv_theme", data.theme);
+      if (data.font) store.set("tv_font", data.font);
+      if (data.lastDate) store.set("tv_last_date", data.lastDate);
+      currentChannelId = channels[0].id;
+      loadChannels();
+      if (!channels.find(c => c.id === currentChannelId)) currentChannelId = channels[0].id;
+      const lastDate = store.get("tv_last_date");
+      if (lastDate && /^\d{4}-\d{2}-\d{2}$/.test(lastDate)) {
+        const d = parseIso(lastDate);
+        viewMonday = mondayOf(d);
+        currentDay = (d.getDay() + 6) % 7;
+      }
+      applyTheme(getCurrentChannel());
+      loadPrograms();
+      renderMenuChannels();
+      renderDayTabs();
+      renderSchedule();
+      showToast("バックアップを読み込みました");
+      return true;
+    }
+
+    function updateStorageUsage() {
+      let bytes = 0;
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith("tv_")) bytes += (k.length + (localStorage.getItem(k) || "").length) * 2;
+        }
+      } catch (e) {}
+      const mb = (bytes / 1024 / 1024).toFixed(2);
+      document.getElementById("storageUsage").textContent =
+        `保存データ約${mb}MB（上限の目安は約5MB）`;
+    }
+
     function openMenu() {
       document.getElementById("menuOverlay").classList.add("show");
       document.getElementById("sideMenu").classList.add("show");
       renderMenuChannels();
       updateModeMenu();
+      updateStorageUsage();
       refreshIcons();
     }
 
@@ -2104,6 +2193,21 @@
       titleInput.addEventListener("input", renderSuggestions);
       titleInput.addEventListener("focus", renderSuggestions);
       titleInput.addEventListener("blur", () => setTimeout(hideSuggestions, 150));
+      document.getElementById("exportBtn").onclick = exportBackup;
+      document.getElementById("importBtn").onclick = () =>
+        document.getElementById("importFile").click();
+      document.getElementById("importFile").onchange = function() {
+        const file = this.files[0];
+        this.value = "";
+        if (!file) return;
+        if (!confirm("バックアップを読み込むと、今のデータは置き換わります。よろしいですか？")) return;
+        const reader = new FileReader();
+        reader.onload = e => {
+          try { applyBackup(JSON.parse(e.target.result)); }
+          catch (err) { alert("ファイルを読み込めませんでした"); }
+        };
+        reader.readAsText(file);
+      };
       document.getElementById("copyPrevWeekBtn").onclick = () => copyWeek(-1);
       document.getElementById("copyNextWeekBtn").onclick = () => copyWeek(1);
 
@@ -2121,6 +2225,11 @@
       document.getElementById("channelModal").onclick = e => { if (e.target === e.currentTarget) closeChannelModal(); };
 
       refreshIcons();
+    }
+
+    // ブラウザに保存データを消されにくくするようお願いする
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().catch(() => {});
     }
 
     init();
