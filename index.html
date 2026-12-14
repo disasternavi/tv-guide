@@ -833,6 +833,35 @@
     .channel-item .ch-name { font-weight: 700; font-size: 14px; }
 
     /* Toast */
+    .save-warning {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      background: #b91c1c;
+      color: #fff;
+      padding: 12px 16px;
+      font-size: 13px;
+      font-weight: 700;
+      text-align: center;
+      z-index: 3000;
+      display: none;
+    }
+
+    .save-warning.show { display: block; }
+
+    .save-warning button {
+      margin-left: 10px;
+      padding: 5px 12px;
+      border: none;
+      border-radius: 6px;
+      background: #fff;
+      color: #b91c1c;
+      font-family: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
     .toast {
       position: fixed;
       left: 50%;
@@ -990,6 +1019,10 @@
     <div class="menu-footer" id="versionLabel"></div>
   </div>
 
+  <div class="save-warning" id="saveWarning">
+    保存に失敗しています。このまま閉じると変更が消えます。
+    <button type="button" id="saveWarningExport">バックアップを書き出す</button>
+  </div>
   <div class="toast" id="toast"></div>
 
   <!-- 番組編集モーダル -->
@@ -1147,7 +1180,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "1.8.1";
+    const APP_VERSION = "1.9.0";
 
     // 番組は日付ごとに登録される。週を前後に移動して、昔の週や先の週の編成も作れる。
     const DAY_LABELS = ["月", "火", "水", "木", "金", "土", "日"];
@@ -1232,14 +1265,57 @@
     let nextChannelId = 1;
 
     // 端末保存の窓口。保存に失敗したらメモリに保持して画面は止めず、警告を出す。
+    // もう1つの保存先（IndexedDB）にも同じ内容を写しておく。
+    // 片方が容量不足やブラウザの都合で消えても、もう片方から戻せる。
+    const mirror = (() => {
+      let dbPromise = null;
+      function open() {
+        if (!window.indexedDB) return Promise.reject(new Error("no idb"));
+        if (!dbPromise) {
+          dbPromise = new Promise((resolve, reject) => {
+            const req = indexedDB.open("tv-guide-mirror", 1);
+            req.onupgradeneeded = () => req.result.createObjectStore("kv");
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+        }
+        return dbPromise;
+      }
+      return {
+        set(key, value) {
+          open().then(db => {
+            db.transaction("kv", "readwrite").objectStore("kv").put(value, key);
+          }).catch(() => {});
+        },
+        remove(key) {
+          open().then(db => {
+            db.transaction("kv", "readwrite").objectStore("kv").delete(key);
+          }).catch(() => {});
+        },
+        getAll() {
+          return open().then(db => new Promise((resolve, reject) => {
+            const out = {};
+            const req = db.transaction("kv", "readonly").objectStore("kv").openCursor();
+            req.onsuccess = () => {
+              const cursor = req.result;
+              if (cursor) { out[cursor.key] = cursor.value; cursor.continue(); }
+              else resolve(out);
+            };
+            req.onerror = () => reject(req.error);
+          }));
+        },
+      };
+    })();
+
     const store = (() => {
       const mem = {};
-      let lastWarn = 0;
       function warn() {
-        const now = Date.now();
-        if (now - lastWarn < 5000) return;
-        lastWarn = now;
-        showToast("端末への保存に失敗しました。このまま閉じると変更が消えます。画像を減らすか、ブラウザの空き容量を確認してください。");
+        const el = document.getElementById("saveWarning");
+        if (el) el.classList.add("show");
+      }
+      function clearWarn() {
+        const el = document.getElementById("saveWarning");
+        if (el) el.classList.remove("show");
       }
       return {
         get(key) {
@@ -1248,15 +1324,46 @@
         },
         set(key, value) {
           mem[key] = value;
-          try { localStorage.setItem(key, value); return true; }
+          mirror.set(key, value);
+          try { localStorage.setItem(key, value); clearWarn(); return true; }
           catch (e) { warn(); return false; }
         },
         remove(key) {
           delete mem[key];
+          mirror.remove(key);
           try { localStorage.removeItem(key); } catch (e) {}
         },
       };
     })();
+
+    // 片方の保存先だけ消えていたら、もう片方から戻す
+    function restoreFromMirror() {
+      mirror.getAll().then(all => {
+        let restored = false;
+        Object.entries(all).forEach(([key, value]) => {
+          let local = null;
+          try { local = localStorage.getItem(key); } catch (e) {}
+          const localEmpty = local === null || local === "[]" || local === "";
+          const mirrorHas = value && value !== "[]" && value !== "";
+          if (localEmpty && mirrorHas) {
+            try { localStorage.setItem(key, value); } catch (e) {}
+            restored = true;
+          }
+        });
+        if (restored) {
+          loadChannels();
+          const lastChannel = store.get("tv_current_channel");
+          if (lastChannel && channels.find(c => c.id === lastChannel)) currentChannelId = lastChannel;
+          if (!channels.find(c => c.id === currentChannelId)) currentChannelId = channels[0].id;
+          applyTheme(getCurrentChannel());
+          loadPrograms();
+          renderMenuChannels();
+          renderDayTabs();
+          renderSchedule();
+          showToast("保存データを復旧しました");
+        }
+      }).catch(() => {});
+    }
 
     let toastTimer = null;
     function showToast(msg) {
@@ -2198,6 +2305,7 @@
       titleInput.addEventListener("focus", renderSuggestions);
       titleInput.addEventListener("blur", () => setTimeout(hideSuggestions, 150));
       document.getElementById("exportBtn").onclick = exportBackup;
+      document.getElementById("saveWarningExport").onclick = exportBackup;
       document.getElementById("importBtn").onclick = () =>
         document.getElementById("importFile").click();
       document.getElementById("importFile").onchange = function() {
@@ -2229,6 +2337,7 @@
       document.getElementById("channelModal").onclick = e => { if (e.target === e.currentTarget) closeChannelModal(); };
 
       refreshIcons();
+      restoreFromMirror();
     }
 
     // ブラウザに保存データを消されにくくするようお願いする
