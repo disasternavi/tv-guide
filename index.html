@@ -454,8 +454,10 @@
       font-size: 12px;
       color: var(--muted);
       line-height: 1.4;
+      max-width: 19em; /* 全角19文字で折り返す */
+      white-space: pre-wrap;
       display: -webkit-box;
-      -webkit-line-clamp: 2;
+      -webkit-line-clamp: 5;
       -webkit-box-orient: vertical;
       overflow: hidden;
     }
@@ -467,8 +469,8 @@
     }
 
     .symbol-box {
-      width: 18px;
-      height: 18px;
+      width: 16px; /* 番組名の全角1文字分の幅に合わせる */
+      height: 16px;
       border: 1px solid var(--muted);
       border-radius: 3px;
       display: flex;
@@ -670,6 +672,15 @@
       width: 12px;
       height: 12px;
     }
+
+    .char-count {
+      font-size: 11px;
+      color: var(--muted);
+      text-align: right;
+      margin-top: 3px;
+    }
+
+    .char-count.over { color: #ff4757; font-weight: 700; }
 
     .visual-preview-area { margin-top: 8px; }
     .visual-preview-area img {
@@ -902,17 +913,18 @@
         <div class="form-row">
           <div class="form-group">
             <label>開始時間</label>
-            <input type="text" id="fStart" required placeholder="19:00" inputmode="numeric">
+            <input type="text" id="fStart" required placeholder="1900" inputmode="numeric" autocomplete="off">
           </div>
           <div class="form-group">
             <label>終了時間</label>
-            <input type="text" id="fEnd" required placeholder="20:00" inputmode="numeric">
+            <input type="text" id="fEnd" required placeholder="2000" inputmode="numeric" autocomplete="off">
           </div>
         </div>
 
         <div class="form-group">
-          <label>番組名</label>
+          <label>番組名（ラテ欄記号と合わせて全角39文字まで）</label>
           <input type="text" id="fTitle" required>
+          <div class="char-count" id="titleCount"></div>
         </div>
 
         <div class="form-row">
@@ -927,8 +939,9 @@
         </div>
 
         <div class="form-group">
-          <label>番組内容</label>
-          <textarea id="fDesc" rows="3"></textarea>
+          <label>番組内容（全角19文字×5行まで）</label>
+          <textarea id="fDesc" rows="5"></textarea>
+          <div class="char-count" id="descCount"></div>
         </div>
 
         <div class="form-group">
@@ -1019,7 +1032,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "1.1.0";
+    const APP_VERSION = "1.2.0";
 
     // 番組は日付ごとに登録される。週を前後に移動して、昔の週や先の週の編成も作れる。
     const DAY_LABELS = ["月", "火", "水", "木", "金", "土", "日"];
@@ -1235,6 +1248,71 @@
     function normalizeTime(t) {
       const m = /^(\d{1,2}):([0-5]\d)$/.exec(t.trim());
       return m ? m[1].padStart(2, "0") + ":" + m[2] : t.trim();
+    }
+
+    // 「1900」「900」「19:00」のどれでも受け付けて「19:00」「09:00」にする。不正なら null
+    function parseTimeInput(raw) {
+      const t = (raw || "").trim();
+      if (isValidTime(t)) return normalizeTime(t);
+      const digits = t.replace(/\D/g, "");
+      if (digits.length === 3 || digits.length === 4) {
+        const h = parseInt(digits.slice(0, digits.length - 2), 10);
+        const m = digits.slice(-2);
+        const cand = h + ":" + m;
+        if (isValidTime(cand)) return normalizeTime(cand);
+      }
+      return null;
+    }
+
+    // 数字を打つだけで自動で「:」が入る
+    function attachTimeFormat(input) {
+      input.addEventListener("input", () => {
+        const digits = input.value.replace(/\D/g, "").slice(0, 4);
+        input.value = digits.length > 2 ? digits.slice(0, 2) + ":" + digits.slice(2) : digits;
+      });
+    }
+
+    // 全角=1、半角=0.5 で数える
+    function textWidth(str) {
+      let w = 0;
+      for (const ch of String(str || "")) {
+        const code = ch.codePointAt(0);
+        const full = (code >= 0x1100 && code <= 0x115F) || (code >= 0x2E80 && code <= 0xA4CF) ||
+          (code >= 0xAC00 && code <= 0xD7A3) || (code >= 0xF900 && code <= 0xFAFF) ||
+          (code >= 0xFE30 && code <= 0xFE6F) || (code >= 0xFF00 && code <= 0xFF60) ||
+          (code >= 0xFFE0 && code <= 0xFFE6) || code >= 0x20000;
+        w += full ? 1 : 0.5;
+      }
+      return w;
+    }
+
+    function symbolCount(s) {
+      if (!s) return 0;
+      return s.replace(/[、,\s]/g, "").length;
+    }
+
+    // 番組名＋ラテ欄記号の全角換算（記号は1つで全角1文字分）
+    function titleWidth() {
+      return textWidth(document.getElementById("fTitle").value.trim()) +
+        symbolCount(document.getElementById("fSymbols").value);
+    }
+
+    // 番組内容が全角19文字/行で何行になるか
+    function descRows(str) {
+      if (!str) return 0;
+      return str.split("\n").reduce((sum, line) =>
+        sum + Math.max(1, Math.ceil(textWidth(line) / 19)), 0);
+    }
+
+    function updateCounts() {
+      const tw = titleWidth();
+      const tc = document.getElementById("titleCount");
+      tc.textContent = `全角${tw} / 39文字`;
+      tc.classList.toggle("over", tw > 39);
+      const rows = descRows(document.getElementById("fDesc").value);
+      const dc = document.getElementById("descCount");
+      dc.textContent = `${rows} / 5行`;
+      dc.classList.toggle("over", rows > 5);
     }
 
     function escapeHtml(str) {
@@ -1587,6 +1665,7 @@
         }
       }
       document.getElementById("editModal").classList.add("show");
+      updateCounts();
       refreshIcons();
     }
 
@@ -1596,14 +1675,20 @@
 
     function saveProgram(e) {
       e.preventDefault();
-      const startRaw = document.getElementById("fStart").value.trim();
-      const endRaw = document.getElementById("fEnd").value.trim();
-      if (!isValidTime(startRaw) || !isValidTime(endRaw)) {
-        alert("時間は「19:00」の形で入力してください（深夜は25:00など、30:00まで）");
+      const start = parseTimeInput(document.getElementById("fStart").value);
+      const end = parseTimeInput(document.getElementById("fEnd").value);
+      if (!start || !end) {
+        alert("時間は数字で入力してください（例：1900、深夜は2500など30:00まで）");
         return;
       }
-      const start = normalizeTime(startRaw);
-      const end = normalizeTime(endRaw);
+      if (titleWidth() > 39) {
+        alert(`番組名とラテ欄記号を合わせて全角39文字までです（今は全角${titleWidth()}文字）`);
+        return;
+      }
+      if (descRows(document.getElementById("fDesc").value) > 5) {
+        alert("番組内容は全角19文字×5行までです");
+        return;
+      }
       if (timeToMinutes(end) <= timeToMinutes(start)) {
         alert("終了時間は開始時間より後にしてください");
         return;
@@ -1780,6 +1865,10 @@
         renderDayTabs();
         renderSchedule();
       };
+      attachTimeFormat(document.getElementById("fStart"));
+      attachTimeFormat(document.getElementById("fEnd"));
+      ["fTitle", "fSymbols", "fDesc"].forEach(id =>
+        document.getElementById(id).addEventListener("input", updateCounts));
       document.getElementById("copyPrevWeekBtn").onclick = () => copyWeek(-1);
       document.getElementById("copyNextWeekBtn").onclick = () => copyWeek(1);
 
