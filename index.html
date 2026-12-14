@@ -1147,7 +1147,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "1.8.0";
+    const APP_VERSION = "1.8.1";
 
     // 番組は日付ごとに登録される。週を前後に移動して、昔の週や先の週の編成も作れる。
     const DAY_LABELS = ["月", "火", "水", "木", "金", "土", "日"];
@@ -1335,6 +1335,7 @@
 
     function switchChannel(id) {
       currentChannelId = id;
+      store.set("tv_current_channel", id);
       applyTheme(getCurrentChannel());
       loadPrograms();
       renderMenuChannels();
@@ -1829,6 +1830,7 @@
         const newId = "ch" + (nextChannelId++);
         channels.push({ id: newId, name, mark, color, sub, logo });
         currentChannelId = newId;
+        store.set("tv_current_channel", newId);
       }
 
       saveChannels();
@@ -2131,6 +2133,8 @@
 
     function init() {
       loadChannels();
+      const lastChannel = store.get("tv_current_channel");
+      if (lastChannel && channels.find(c => c.id === lastChannel)) currentChannelId = lastChannel;
       if (!channels.find(c => c.id === currentChannelId)) currentChannelId = channels[0].id;
 
       if (store.get("tv_theme") === "light") {
