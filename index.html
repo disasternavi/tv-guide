@@ -410,6 +410,20 @@
     }
 
     .program-item.editable { cursor: pointer; }
+
+    /* 短い番組は枠を絞る（内容は隠し、番組名は1行） */
+    .program-item.short .program-body { padding: 4px 12px; }
+    .program-item.short .program-desc { display: none; }
+    .program-item.short .program-header { flex-wrap: nowrap; }
+    .program-item.short .program-title {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .program-item.tiny .time-col { padding: 2px 8px; }
+    .program-item.tiny .time-end { display: none; }
+    .program-item.tiny .genre-bar svg { width: 14px; height: 14px; }
+    .program-item.mid .program-desc { -webkit-line-clamp: 2; }
     .program-item.editable:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 
     .time-col {
@@ -1065,7 +1079,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "1.4.0";
+    const APP_VERSION = "1.5.0";
 
     // 番組は日付ごとに登録される。週を前後に移動して、昔の週や先の週の編成も作れる。
     const DAY_LABELS = ["月", "火", "水", "木", "金", "土", "日"];
@@ -1524,6 +1538,20 @@
       showToast(label + "にコピーしました");
     }
 
+    // 番組の長さで枠の高さを決める。30分は1時間の約半分、短い番組は読める限界まで絞る
+    function heightFor(dur) {
+      const points = [[0,26],[6,28],[10,32],[15,36],[20,42],[30,52],[45,76],[60,100],[90,128],[120,148],[180,190],[240,220]];
+      if (dur >= 240) return 220;
+      for (let i = 1; i < points.length; i++) {
+        if (dur <= points[i][0]) {
+          const [x0, y0] = points[i - 1];
+          const [x1, y1] = points[i];
+          return Math.round(y0 + (y1 - y0) * (dur - x0) / (x1 - x0));
+        }
+      }
+      return 220;
+    }
+
     function renderSchedule() {
       const el = document.getElementById("schedule");
       const list = programs.filter(p => p.date === DAYS[currentDay].iso).sort((a,b) => timeToMinutes(a.start)-timeToMinutes(b.start));
@@ -1534,13 +1562,14 @@
       }
 
       el.innerHTML = list.map(p => {
-        const dur = Math.max(5, timeToMinutes(p.end) - timeToMinutes(p.start));
-        const height = Math.max(52, Math.round(dur * 1.2));
+        const dur = Math.max(1, timeToMinutes(p.end) - timeToMinutes(p.start));
+        const height = heightFor(dur);
+        const sizeClass = dur <= 10 ? "short tiny" : dur <= 30 ? "short" : dur <= 60 ? "mid" : "";
         const gClass = GENRE_CLASS[p.genre] || "";
         const visual = p.visual ? `<img class="program-visual" src="${p.visual}" onerror="this.style.display='none'">` : `<div class="program-visual"></div>`;
 
         return `
-          <div class="program-item ${isEditMode?"editable":""}" data-id="${p.id}" style="min-height:${height}px">
+          <div class="program-item ${isEditMode?"editable":""} ${sizeClass}" data-id="${p.id}" style="min-height:${height}px">
             <div class="time-col">
               <div class="time-start">${escapeHtml(p.start)}</div>
               <div class="time-end">〜${escapeHtml(p.end)}</div>
