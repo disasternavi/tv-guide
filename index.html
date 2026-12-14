@@ -1135,7 +1135,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "1.7.0";
+    const APP_VERSION = "1.7.1";
 
     // 番組は日付ごとに登録される。週を前後に移動して、昔の週や先の週の編成も作れる。
     const DAY_LABELS = ["月", "火", "水", "木", "金", "土", "日"];
@@ -1554,6 +1554,7 @@
       document.getElementById("thisWeekBtn").style.display =
         isoOf(viewMonday) === isoOf(mondayOf(new Date())) ? "none" : "inline-block";
       document.getElementById("dayLabel").textContent = `${DAYS[currentDay].full}（${DAYS[currentDay].label}）の番組`;
+      store.set("tv_last_date", DAYS[currentDay].iso);
       document.getElementById("fDay").innerHTML = DAYS.map(d =>
         `<option value="${d.iso}">${d.label} ${d.date}</option>`).join("");
       el.querySelectorAll(".day-tab").forEach(tab => {
@@ -2052,6 +2053,13 @@
         `<option value="${f.id}" style="font-family:${f.family}">${f.label}</option>`).join("");
       applyFont(store.get("tv_font") || "noto-black");
       document.getElementById("versionLabel").textContent = "Ver." + APP_VERSION;
+
+      const lastDate = store.get("tv_last_date");
+      if (lastDate && /^\d{4}-\d{2}-\d{2}$/.test(lastDate)) {
+        const d = parseIso(lastDate);
+        viewMonday = mondayOf(d);
+        currentDay = (d.getDay() + 6) % 7;
+      }
 
       applyTheme(getCurrentChannel());
       loadPrograms();
