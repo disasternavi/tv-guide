@@ -1081,7 +1081,14 @@
     </div>
 
     <div class="menu-section" id="menuEditSection" style="display:none;">
-      <div class="menu-section-title">編成のコピー</div>
+      <div class="menu-section-title">レギュラー番組</div>
+      <button class="menu-item" id="mastersBtn" type="button">
+        <i data-lucide="library-big"></i> 番組登録（レギュラー）
+      </button>
+      <button class="menu-item" id="placeRegularsBtn" type="button">
+        <i data-lucide="calendar-plus"></i> この週にレギュラーを配置
+      </button>
+      <div class="menu-section-title" style="margin-top:10px;">編成のコピー</div>
       <button class="menu-item" id="copyPrevWeekBtn" type="button">
         <i data-lucide="copy"></i> この週を前の週にコピー
       </button>
@@ -1113,6 +1120,9 @@
       <input type="file" id="importFile" accept="application/json,.json" style="display:none;">
       <div style="padding:6px 12px 2px;font-size:11px;color:var(--muted);" id="storageUsage"></div>
       <div style="padding:2px 12px;font-size:11px;color:var(--muted);" id="cloudStatus">クラウド: 確認中…</div>
+      <button class="menu-item" id="cloudRestoreBtn" type="button">
+        <i data-lucide="history"></i> クラウドの1つ前の状態へ戻す
+      </button>
       <button class="menu-item" id="logoutBtn" type="button">
         <i data-lucide="log-out"></i> ログアウト
       </button>
@@ -1126,6 +1136,10 @@
     <button type="button" id="saveWarningExport">バックアップを書き出す</button>
   </div>
   <div class="toast" id="toast"></div>
+  <div class="save-warning" id="undoBar" style="background:#374151;">
+    <span id="undoText"></span>
+    <button type="button" id="undoBtn">元に戻す</button>
+  </div>
 
   <!-- 番組編集モーダル -->
   <div class="modal-overlay" id="editModal">
@@ -1281,8 +1295,97 @@
     </div>
   </div>
 
+  <!-- 番組登録（レギュラー）モーダル -->
+  <div class="modal-overlay" id="masterModal">
+    <div class="modal">
+      <h2><i data-lucide="library-big"></i> 番組登録（レギュラー）</h2>
+      <p style="font-size:12px;color:var(--muted);line-height:1.6;margin:0 0 14px;">
+        毎週同じ曜日・時刻の番組をここに登録しておくと、メニューの「この週にレギュラーを配置」でまとめて並べられます。ビジュアルはここに1枚だけ保存されます。配置した回は1回ずつ内容・出演者を書き換えられます。
+      </p>
+      <div class="channel-list" id="masterList"></div>
+      <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;">
+      <h3 style="font-size:15px; margin-bottom:12px;" id="mFormTitle">新しいレギュラー番組を登録</h3>
+      <form id="masterForm">
+        <input type="hidden" id="mEditId">
+        <input type="hidden" id="mVisualData">
+        <div class="form-row">
+          <div class="form-group">
+            <label>曜日</label>
+            <select id="mDay" required>
+              <option value="0">月曜日</option>
+              <option value="1">火曜日</option>
+              <option value="2">水曜日</option>
+              <option value="3">木曜日</option>
+              <option value="4">金曜日</option>
+              <option value="5">土曜日</option>
+              <option value="6">日曜日</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>ジャンル</label>
+            <select id="mGenre" required></select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>開始時間</label>
+            <input type="text" id="mStart" required placeholder="1900" inputmode="numeric" autocomplete="off">
+          </div>
+          <div class="form-group">
+            <label>終了時間</label>
+            <input type="text" id="mEnd" required placeholder="2000" inputmode="numeric" autocomplete="off">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>番組名</label>
+          <input type="text" id="mTitle" required autocomplete="off">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>ラテ欄記号</label>
+            <input type="text" id="mSymbols" placeholder="生 新 字">
+          </div>
+          <div class="form-group">
+            <label>制作局</label>
+            <input type="text" id="mProduction">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>放送開始日（任意）</label>
+            <input type="date" id="mStartDate">
+          </div>
+          <div class="form-group">
+            <label>放送終了日（任意）</label>
+            <input type="date" id="mEndDate">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>基本の番組内容（配置後に回ごとに書き換え可）</label>
+          <textarea id="mDesc" rows="4"></textarea>
+        </div>
+        <div class="form-group">
+          <label>基本の出演者（役割:名前 を1行ずつ）</label>
+          <textarea id="mCast" rows="3" placeholder="司会:なびっく"></textarea>
+        </div>
+        <div class="form-group">
+          <label>番組ビジュアル（毎週共通・1枚だけ保存）</label>
+          <input type="file" id="mVisualFile" accept="image/*">
+          <div class="visual-preview-area" id="mVisualPreview"></div>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-danger btn-icon" id="mDeleteBtn" style="display:none; margin-right:auto;" title="削除">
+            <i data-lucide="trash-2"></i>
+          </button>
+          <button type="button" class="btn btn-secondary" id="mCancelBtn">閉じる</button>
+          <button type="submit" class="btn btn-primary" id="mSaveBtn">登録</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
-    const APP_VERSION = "2.0.1";
+    const APP_VERSION = "2.1.0";
 
     // 番組は日付ごとに登録される。週を前後に移動して、昔の週や先の週の編成も作れる。
     const DAY_LABELS = ["月", "火", "水", "木", "金", "土", "日"];
@@ -1360,6 +1463,8 @@
     let channels = [];
     let currentChannelId = "dtv";
     let programs = [];
+    let masters = [];
+    let nextMasterId = 1;
     let currentDay = TODAY_INDEX;
     let isEditMode = false; // 最初は閲覧
     let isLight = false;
@@ -1447,7 +1552,7 @@
             });
           }
           updateWarn();
-          if (/^tv_(channels_v2|programs_|theme|font|last_date|current_channel)/.test(key)) {
+          if (/^tv_(channels_v2|programs_|masters_|theme|font|last_date|current_channel)/.test(key)) {
             scheduleCloudPush();
           }
           return localOk;
@@ -1547,11 +1652,52 @@
       return JSON.stringify(data);
     }
 
+    async function snapshotCloudPrev() {
+      // 誤って消した状態が同期されても戻せるよう、1つ前の状態を残す（10分に1回まで）
+      const lastAt = Number(store.get("tv_cloud_prev_at")) || 0;
+      if (Date.now() - lastAt < 10 * 60 * 1000) return;
+      const main = await firestoreGet("main");
+      if (!main) return;
+      const count = Number(main.fields.chunks.integerValue);
+      for (let i = 0; i < count; i++) {
+        const doc = await firestoreGet("chunk" + i);
+        if (doc) await firestoreSet("prevchunk" + i, doc.fields);
+      }
+      await firestoreSet("prevmain", main.fields);
+      store.set("tv_cloud_prev_at", String(Date.now()));
+    }
+
+    async function restoreCloudPrev() {
+      if (!cloud.idToken) { alert("ログインしてから使ってください"); return; }
+      try {
+        const main = await firestoreGet("prevmain");
+        if (!main) { alert("戻せる前の状態がまだありません"); return; }
+        const updatedAt = Number(main.fields.updatedAt.integerValue);
+        const when = new Date(updatedAt);
+        const label = `${when.getMonth() + 1}月${when.getDate()}日 ${cloudTimeLabel(updatedAt)}`;
+        if (!confirm(`クラウドの1つ前の状態（${label}時点）に戻しますか？\n今の状態は置き換わります。`)) return;
+        const count = Number(main.fields.chunks.integerValue);
+        let text = "";
+        for (let i = 0; i < count; i++) {
+          const doc = await firestoreGet("prevchunk" + i);
+          if (!doc) throw new Error("prev chunk missing");
+          text += doc.fields.text.stringValue;
+        }
+        applyBackup(JSON.parse(text));
+        closeMenu();
+        await pushToCloud();
+        showToast("1つ前の状態に戻しました");
+      } catch (e) {
+        alert("戻せませんでした。ネット接続を確認してください");
+      }
+    }
+
     async function pushToCloud() {
       if (!cloud.idToken || cloud.pushing) { cloud.dirty = true; return; }
       cloud.pushing = true;
       cloud.dirty = false;
       try {
+        await snapshotCloudPrev();
         const text = collectCloudData();
         const CHUNK = 700000;
         const chunks = [];
@@ -1806,6 +1952,29 @@
         }
       });
       if (migrated) savePrograms();
+      loadMasters();
+    }
+
+    function loadMasters() {
+      masters = [];
+      try {
+        const saved = store.get("tv_masters_" + currentChannelId);
+        if (saved) masters = JSON.parse(saved);
+      } catch (e) {}
+      nextMasterId = masters.length ? Math.max(...masters.map(m => m.id), 0) + 1 : 1;
+    }
+
+    function saveMasters() {
+      store.set("tv_masters_" + currentChannelId, JSON.stringify(masters));
+    }
+
+    function masterVisual(p) {
+      if (p.visual) return p.visual;
+      if (p.masterId) {
+        const m = masters.find(x => x.id === p.masterId);
+        if (m) return m.visual || "";
+      }
+      return "";
     }
 
     function savePrograms() {
@@ -1957,6 +2126,7 @@
         exportedAt: new Date().toISOString(),
         channels,
         programs: {},
+        masters: {},
         theme: store.get("tv_theme"),
         font: store.get("tv_font"),
         lastDate: store.get("tv_last_date"),
@@ -1964,6 +2134,8 @@
       channels.forEach(c => {
         try { data.programs[c.id] = JSON.parse(store.get("tv_programs_" + c.id) || "[]"); }
         catch (e) { data.programs[c.id] = []; }
+        try { data.masters[c.id] = JSON.parse(store.get("tv_masters_" + c.id) || "[]"); }
+        catch (e) { data.masters[c.id] = []; }
       });
       return data;
     }
@@ -1991,6 +2163,9 @@
       saveChannels();
       Object.entries(data.programs || {}).forEach(([id, list]) => {
         store.set("tv_programs_" + id, JSON.stringify(list));
+      });
+      Object.entries(data.masters || {}).forEach(([id, list]) => {
+        store.set("tv_masters_" + id, JSON.stringify(list));
       });
       if (data.theme) store.set("tv_theme", data.theme);
       if (data.font) store.set("tv_font", data.font);
@@ -2173,6 +2348,196 @@
       showToast(label + "にコピーしました");
     }
 
+    // ===== 番組登録（レギュラー） =====
+    function openMasterModal() {
+      closeMenu();
+      document.getElementById("mGenre").innerHTML =
+        document.getElementById("fGenre").innerHTML;
+      renderMasterList();
+      resetMasterForm();
+      document.getElementById("masterModal").classList.add("show");
+      refreshIcons();
+    }
+
+    function closeMasterModal() {
+      document.getElementById("masterModal").classList.remove("show");
+    }
+
+    function renderMasterList() {
+      const el = document.getElementById("masterList");
+      if (!masters.length) {
+        el.innerHTML = `<div style="font-size:12px;color:var(--muted);padding:6px 2px;">まだ登録がありません。下のフォームから登録してください。</div>`;
+        return;
+      }
+      const sorted = [...masters].sort((a, b) =>
+        a.day - b.day || timeToMinutes(a.start) - timeToMinutes(b.start));
+      el.innerHTML = sorted.map(m => `
+        <div class="channel-item">
+          <div class="ch-info">
+            <div class="ch-name">${escapeHtml(m.title)}</div>
+            <div style="font-size:11px;color:var(--muted)">${DAY_LABELS[m.day]}曜日 ${escapeHtml(m.start)}〜${escapeHtml(m.end)}・${escapeHtml(m.genre)}${m.startDate || m.endDate ? `・${m.startDate || ""}〜${m.endDate || ""}` : ""}</div>
+          </div>
+          <button type="button" class="btn btn-secondary btn-icon" data-master-edit="${m.id}" title="編集">
+            <i data-lucide="pencil"></i>
+          </button>
+        </div>
+      `).join("");
+      el.querySelectorAll("[data-master-edit]").forEach(btn => {
+        btn.onclick = () => editMaster(parseInt(btn.dataset.masterEdit));
+      });
+      refreshIcons();
+    }
+
+    function resetMasterForm() {
+      document.getElementById("masterForm").reset();
+      document.getElementById("mEditId").value = "";
+      document.getElementById("mVisualData").value = "";
+      document.getElementById("mVisualPreview").innerHTML = "";
+      document.getElementById("mFormTitle").textContent = "新しいレギュラー番組を登録";
+      document.getElementById("mProduction").value = getCurrentChannel().name;
+      document.getElementById("mStart").value = "19:00";
+      document.getElementById("mEnd").value = "20:00";
+      document.getElementById("mDeleteBtn").style.display = "none";
+      document.getElementById("mSaveBtn").textContent = "登録";
+    }
+
+    function editMaster(id) {
+      const m = masters.find(x => x.id === id);
+      if (!m) return;
+      document.getElementById("mEditId").value = m.id;
+      document.getElementById("mFormTitle").textContent = "レギュラー番組を編集";
+      document.getElementById("mDay").value = m.day;
+      document.getElementById("mGenre").value = m.genre;
+      document.getElementById("mStart").value = m.start;
+      document.getElementById("mEnd").value = m.end;
+      document.getElementById("mTitle").value = m.title;
+      document.getElementById("mSymbols").value = m.symbols || "";
+      document.getElementById("mProduction").value = m.production || getCurrentChannel().name;
+      document.getElementById("mStartDate").value = m.startDate || "";
+      document.getElementById("mEndDate").value = m.endDate || "";
+      document.getElementById("mDesc").value = m.description || "";
+      document.getElementById("mCast").value = m.cast || "";
+      document.getElementById("mVisualData").value = m.visual || "";
+      document.getElementById("mVisualPreview").innerHTML =
+        m.visual ? `<img src="${m.visual}">` : "";
+      document.getElementById("mDeleteBtn").style.display = "inline-flex";
+      document.getElementById("mSaveBtn").textContent = "更新";
+      refreshIcons();
+    }
+
+    function saveMaster(e) {
+      e.preventDefault();
+      const start = parseTimeInput(document.getElementById("mStart").value);
+      const end = parseTimeInput(document.getElementById("mEnd").value);
+      if (!start || !end) {
+        alert("時間は数字で入力してください（例：1900、深夜は2500など30:00まで）");
+        return;
+      }
+      if (timeToMinutes(end) <= timeToMinutes(start)) {
+        alert("終了時間は開始時間より後にしてください");
+        return;
+      }
+      const id = document.getElementById("mEditId").value;
+      const data = {
+        day: parseInt(document.getElementById("mDay").value),
+        start, end,
+        genre: document.getElementById("mGenre").value,
+        symbols: document.getElementById("mSymbols").value.trim(),
+        production: document.getElementById("mProduction").value.trim() || getCurrentChannel().name,
+        title: document.getElementById("mTitle").value.trim(),
+        startDate: document.getElementById("mStartDate").value || "",
+        endDate: document.getElementById("mEndDate").value || "",
+        description: document.getElementById("mDesc").value.trim(),
+        cast: document.getElementById("mCast").value.trim(),
+        visual: document.getElementById("mVisualData").value || "",
+      };
+      if (!data.title) { alert("番組名は必須です"); return; }
+      if (id) {
+        const idx = masters.findIndex(m => m.id === parseInt(id));
+        if (idx !== -1) {
+          const before = masters[idx];
+          const referencing = programs.filter(pr => pr.masterId === before.id && !pr.visual);
+          if (before.visual !== data.visual && referencing.length) {
+            const applyAll = confirm(
+              `ビジュアルが変わります。配置済みの${referencing.length}件にも新しいビジュアルを反映しますか？\n\nOK：全部の回に反映\nキャンセル：今後の配置だけ（配置済みの回は今のビジュアルのまま）`);
+            if (!applyAll) {
+              referencing.forEach(pr => { pr.visual = before.visual || ""; });
+              savePrograms();
+            }
+          }
+          masters[idx] = { ...before, ...data };
+        }
+      } else {
+        masters.push({ id: nextMasterId++, ...data });
+      }
+      saveMasters();
+      renderMasterList();
+      resetMasterForm();
+      renderSchedule();
+      showToast("番組登録を保存しました");
+    }
+
+    function deleteMaster() {
+      const id = parseInt(document.getElementById("mEditId").value);
+      const m = masters.find(x => x.id === id);
+      if (!m) return;
+      if (!confirm(`「${m.title}」の番組登録を削除しますか？\n配置済みの回は残ります（ビジュアルは各回に引き継ぎます）。`)) return;
+      // 配置済みの回にビジュアルを引き継いでから消す
+      let touched = false;
+      programs.forEach(p => {
+        if (p.masterId === id) {
+          if (!p.visual && m.visual) p.visual = m.visual;
+          delete p.masterId;
+          touched = true;
+        }
+      });
+      if (touched) savePrograms();
+      masters = masters.filter(x => x.id !== id);
+      saveMasters();
+      renderMasterList();
+      resetMasterForm();
+      renderSchedule();
+    }
+
+    function placeRegulars() {
+      if (!masters.length) {
+        alert("番組登録がまだありません。先に「番組登録（レギュラー）」から登録してください。");
+        return;
+      }
+      let added = 0, skipped = 0;
+      masters.forEach(m => {
+        const dateIso = isoOf(addDays(viewMonday, m.day));
+        if ((m.startDate && dateIso < m.startDate) || (m.endDate && dateIso > m.endDate)) {
+          skipped++;
+          return;
+        }
+        const exists = programs.some(p => p.masterId === m.id && p.date === dateIso);
+        if (exists) { skipped++; return; }
+        programs.push({
+          id: nextId++,
+          masterId: m.id,
+          date: dateIso,
+          day: m.day,
+          start: m.start,
+          end: m.end,
+          genre: m.genre,
+          symbols: m.symbols || "",
+          production: m.production || getCurrentChannel().name,
+          title: m.title,
+          description: m.description || "",
+          cast: m.cast || "",
+          visual: "",
+        });
+        added++;
+      });
+      if (added) savePrograms();
+      closeMenu();
+      renderSchedule();
+      showToast(added
+        ? `レギュラー${added}件を配置しました${skipped ? `（${skipped}件は配置済み）` : ""}`
+        : "この週は全部配置済みです");
+    }
+
     // 番組の長さで枠の高さを決める。30分は1時間の約半分、短い番組は読める限界まで絞る
     function heightFor(dur) {
       const points = [[0,26],[6,28],[10,32],[15,36],[20,42],[30,52],[45,76],[60,100],[90,128],[120,148],[180,190],[240,220]];
@@ -2201,7 +2566,8 @@
         const height = heightFor(dur);
         const sizeClass = dur <= 10 ? "short tiny" : dur <= 30 ? "short" : dur <= 60 ? "mid" : "";
         const gClass = GENRE_CLASS[p.genre] || "";
-        const visual = p.visual ? `<img class="program-visual" src="${p.visual}" onerror="this.style.display='none'">` : `<div class="program-visual"></div>`;
+        const vSrc = masterVisual(p);
+        const visual = vSrc ? `<img class="program-visual" src="${vSrc}" onerror="this.style.display='none'">` : `<div class="program-visual"></div>`;
 
         return `
           <div class="program-item ${isEditMode?"editable":""} ${sizeClass}" data-id="${p.id}" style="min-height:${height}px">
@@ -2335,6 +2701,7 @@
       if (!confirm("このチャンネルを削除しますか？\n番組データも消えます。")) return;
       channels = channels.filter(c => c.id !== id);
       store.remove("tv_programs_" + id);
+      store.remove("tv_masters_" + id);
       saveChannels();
       if (currentChannelId === id) {
         currentChannelId = channels[0].id;
@@ -2449,7 +2816,10 @@
           document.getElementById("fDesc").value = p.description || "";
           document.getElementById("fCast").value = p.cast || "";
           document.getElementById("fVisualData").value = p.visual || "";
-          if (p.visual) document.getElementById("visualPreviewArea").innerHTML = `<img src="${p.visual}">`;
+          const editVisual = masterVisual(p);
+          if (editVisual) document.getElementById("visualPreviewArea").innerHTML =
+            `<img src="${editVisual}">` +
+            (!p.visual && p.masterId ? `<div style="font-size:11px;color:var(--muted);margin-top:4px;">番組登録のビジュアルを使用中（この回だけ変える場合は画像を選んでください）</div>` : "");
         }
       }
       document.getElementById("editModal").classList.add("show");
@@ -2529,13 +2899,36 @@
       }
     }
 
+    let lastDeleted = null;
+    let undoTimer = null;
+
     function deleteProgram() {
       const id = parseInt(document.getElementById("editId").value);
-      if (!confirm("この番組を削除しますか？")) return;
+      const target = programs.find(p => p.id === id);
+      if (!target) return;
+      if (!confirm(`「${target.title}」のこの回だけを削除しますか？\n他の週の同じ番組や番組登録は消えません。`)) return;
+      lastDeleted = target;
       programs = programs.filter(p => p.id !== id);
       savePrograms();
       closeEditModal();
       renderSchedule();
+      document.getElementById("undoText").textContent = `「${target.title}」を削除しました。`;
+      document.getElementById("undoBar").classList.add("show");
+      clearTimeout(undoTimer);
+      undoTimer = setTimeout(() => {
+        document.getElementById("undoBar").classList.remove("show");
+        lastDeleted = null;
+      }, 10000);
+    }
+
+    function undoDelete() {
+      if (!lastDeleted) return;
+      programs.push(lastDeleted);
+      lastDeleted = null;
+      savePrograms();
+      document.getElementById("undoBar").classList.remove("show");
+      renderSchedule();
+      showToast("元に戻しました");
     }
 
     function openDetailModal(id) {
@@ -2562,8 +2955,9 @@
         </div>
       `;
 
-      if (p.visual) {
-        html += `<div class="detail-visual"><img src="${p.visual}" onerror="this.parentElement.style.display='none'"></div>`;
+      const detailVisual = masterVisual(p);
+      if (detailVisual) {
+        html += `<div class="detail-visual"><img src="${detailVisual}" onerror="this.parentElement.style.display='none'"></div>`;
       }
       if (p.description) {
         html += `<div class="detail-card"><div class="card-label">番組内容</div><div class="card-body"><div class="card-value">${escapeHtml(p.description)}</div></div></div>`;
@@ -2701,9 +3095,28 @@
         };
         reader.readAsText(file);
       };
+      document.getElementById("mastersBtn").onclick = openMasterModal;
+      document.getElementById("placeRegularsBtn").onclick = placeRegulars;
+      document.getElementById("mCancelBtn").onclick = closeMasterModal;
+      document.getElementById("mDeleteBtn").onclick = deleteMaster;
+      document.getElementById("masterForm").onsubmit = saveMaster;
+      document.getElementById("masterModal").onclick = e => { if (e.target === e.currentTarget) closeMasterModal(); };
+      attachTimeFormat(document.getElementById("mStart"));
+      attachTimeFormat(document.getElementById("mEnd"));
+      document.getElementById("mVisualFile").onchange = function() {
+        const file = this.files[0];
+        if (!file) return;
+        if (file.size > 10*1024*1024) { alert("10MB以下にしてください"); return; }
+        processImage(file, 720, false, dataUrl => {
+          document.getElementById("mVisualData").value = dataUrl;
+          document.getElementById("mVisualPreview").innerHTML = `<img src="${dataUrl}">`;
+        });
+      };
       document.getElementById("copyPrevWeekBtn").onclick = () => copyWeek(-1);
       document.getElementById("copyNextWeekBtn").onclick = () => copyWeek(1);
 
+      document.getElementById("undoBtn").onclick = undoDelete;
+      document.getElementById("cloudRestoreBtn").onclick = restoreCloudPrev;
       document.getElementById("cancelEditBtn").onclick = closeEditModal;
       document.getElementById("deleteBtn").onclick = deleteProgram;
       document.getElementById("closeDetailBtn").onclick = closeDetailModal;
