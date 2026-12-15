@@ -1180,7 +1180,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "1.9.0";
+    const APP_VERSION = "1.10.0";
 
     // 番組は日付ごとに登録される。週を前後に移動して、昔の週や先の週の編成も作れる。
     const DAY_LABELS = ["月", "火", "水", "木", "金", "土", "日"];
@@ -1283,9 +1283,13 @@
       }
       return {
         set(key, value) {
-          open().then(db => {
-            db.transaction("kv", "readwrite").objectStore("kv").put(value, key);
-          }).catch(() => {});
+          return open().then(db => new Promise((resolve, reject) => {
+            const tx = db.transaction("kv", "readwrite");
+            tx.objectStore("kv").put(value, key);
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error);
+          })).catch(() => false);
         },
         remove(key) {
           open().then(db => {
@@ -1309,27 +1313,44 @@
 
     const store = (() => {
       const mem = {};
-      function warn() {
+      // 保存に失敗したキーを覚えておく。別の小さな保存が成功しても警告は消さない。
+      // 同じキーが後で保存できるか、もう1つの保存先への書き込みが終わったら消す。
+      const failed = new Set();
+      function updateWarn() {
         const el = document.getElementById("saveWarning");
-        if (el) el.classList.add("show");
-      }
-      function clearWarn() {
-        const el = document.getElementById("saveWarning");
-        if (el) el.classList.remove("show");
+        if (el) el.classList.toggle("show", failed.size > 0);
       }
       return {
         get(key) {
           if (key in mem) return mem[key];
           try { return localStorage.getItem(key); } catch (e) { return null; }
         },
+        // 復旧した内容をメモリに載せる（容量不足で書き戻せなくても画面に出せるように）
+        prime(key, value) { mem[key] = value; },
         set(key, value) {
           mem[key] = value;
-          mirror.set(key, value);
-          try { localStorage.setItem(key, value); clearWarn(); return true; }
-          catch (e) { warn(); return false; }
+          const mirrored = mirror.set(key, value);
+          const at = String(Date.now());
+          mirror.set(key + "__at", at);
+          try { localStorage.setItem(key + "__at", at); } catch (e) {}
+          let localOk = true;
+          try { localStorage.setItem(key, value); }
+          catch (e) { localOk = false; }
+          if (localOk) {
+            failed.delete(key);
+          } else {
+            failed.add(key);
+            mirrored.then(ok => {
+              if (ok && mem[key] === value) { failed.delete(key); updateWarn(); }
+            });
+          }
+          updateWarn();
+          return localOk;
         },
         remove(key) {
           delete mem[key];
+          failed.delete(key);
+          updateWarn();
           mirror.remove(key);
           try { localStorage.removeItem(key); } catch (e) {}
         },
@@ -1346,6 +1367,7 @@
           const localEmpty = local === null || local === "[]" || local === "";
           const mirrorHas = value && value !== "[]" && value !== "";
           if (localEmpty && mirrorHas) {
+            store.prime(key, value);
             try { localStorage.setItem(key, value); } catch (e) {}
             restored = true;
           }
@@ -1570,7 +1592,7 @@
           canvas.width = Math.max(1, Math.round(img.width * scale));
           canvas.height = Math.max(1, Math.round(img.height * scale));
           canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-          callback(keepAlpha ? canvas.toDataURL("image/png") : canvas.toDataURL("image/jpeg", 0.82));
+          callback(keepAlpha ? canvas.toDataURL("image/png") : canvas.toDataURL("image/jpeg", 0.72));
         };
         img.onerror = () => callback(e.target.result);
         img.src = e.target.result;
@@ -1650,8 +1672,17 @@
         }
       } catch (e) {}
       const mb = (bytes / 1024 / 1024).toFixed(2);
-      document.getElementById("storageUsage").textContent =
-        `保存データ約${mb}MB（上限の目安は約5MB）`;
+      const el = document.getElementById("storageUsage");
+      el.textContent = `保存データ約${mb}MB`;
+      if (navigator.storage && navigator.storage.estimate) {
+        navigator.storage.estimate().then(est => {
+          if (est && est.quota) {
+            const used = ((est.usage || 0) / 1024 / 1024).toFixed(1);
+            const quota = Math.round(est.quota / 1024 / 1024);
+            el.textContent = `保存データ約${used}MB（使える容量の目安は約${quota}MB）`;
+          }
+        }).catch(() => {});
+      }
     }
 
     function openMenu() {
@@ -2214,7 +2245,7 @@
         const file = this.files[0];
         if (!file) return;
         if (file.size > 10*1024*1024) { alert("10MB以下にしてください"); return; }
-        processImage(file, 960, false, dataUrl => {
+        processImage(file, 720, false, dataUrl => {
           document.getElementById("fVisualData").value = dataUrl;
           document.getElementById("visualPreviewArea").innerHTML = `<img src="${dataUrl}">`;
         });
@@ -2224,7 +2255,7 @@
         const file = this.files[0];
         if (!file) return;
         if (file.size > 10*1024*1024) { alert("10MB以下にしてください"); return; }
-        processImage(file, 640, file.type !== "image/jpeg", dataUrl => {
+        processImage(file, 480, file.type !== "image/jpeg", dataUrl => {
           document.getElementById("chLogoData").value = dataUrl;
           document.getElementById("chLogoPreview").innerHTML = `<img src="${dataUrl}" style="max-height:80px;background:#333;padding:8px;border-radius:8px;">`;
         });
@@ -2345,7 +2376,37 @@
       navigator.storage.persist().catch(() => {});
     }
 
-    init();
+    // 大きい保存先（IndexedDB）を先に読み込んでから起動する。
+    // 画像が増えて小さい保存先（約5MB）に入らなくなっても、
+    // 大きい方に残っている新しい内容を最初から表示できる。
+    function preloadFromMirror() {
+      if (!window.indexedDB) { init(); return; }
+      let started = false;
+      const start = () => { if (!started) { started = true; init(); } };
+      setTimeout(start, 2000);
+      mirror.getAll().then(all => {
+        Object.entries(all).forEach(([key, value]) => {
+          if (key.endsWith("__at") || !value) return;
+          let local = null, localAt = 0;
+          try {
+            local = localStorage.getItem(key);
+            localAt = Number(localStorage.getItem(key + "__at")) || 0;
+          } catch (e) {}
+          const mirrorAt = Number(all[key + "__at"]) || 0;
+          const localEmpty = local === null || local === "[]" || local === "";
+          const mirrorNewer = mirrorAt > localAt;
+          const mirrorLonger = (key.startsWith("tv_programs_") || key === "tv_channels_v2")
+            && value.length > (local || "").length;
+          if (localEmpty || mirrorNewer || (mirrorAt === 0 && localAt === 0 && mirrorLonger)) {
+            store.prime(key, value);
+            try { localStorage.setItem(key, value); } catch (e) {}
+          }
+        });
+        start();
+      }).catch(start);
+    }
+
+    preloadFromMirror();
   </script>
 </body>
 </html>
