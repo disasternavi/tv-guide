@@ -1385,7 +1385,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "2.1.0";
+    const APP_VERSION = "2.1.1";
 
     // 番組は日付ごとに登録される。週を前後に移動して、昔の週や先の週の編成も作れる。
     const DAY_LABELS = ["月", "火", "水", "木", "金", "土", "日"];
@@ -1652,10 +1652,24 @@
       return JSON.stringify(data);
     }
 
-    async function snapshotCloudPrev() {
+    // もう1つの保存先から復旧した内容は、クラウドへ送るまで印を残す。
+    // 復旧は通常の保存を通らないため、この印がないと同期済み扱いのまま
+    // クラウド側の古い（空の）状態で上書きされかねない。
+    function markNeedsPush() {
+      store.set("tv_needs_push", "1");
+      if (cloud.idToken) scheduleCloudPush();
+    }
+    function needsPush() {
+      return store.get("tv_needs_push") === "1";
+    }
+    function isDataKey(key) {
+      return /^tv_(channels_v2|programs_|masters_|theme|font|last_date|current_channel)/.test(key);
+    }
+
+    async function snapshotCloudPrev(force) {
       // 誤って消した状態が同期されても戻せるよう、1つ前の状態を残す（10分に1回まで）
       const lastAt = Number(store.get("tv_cloud_prev_at")) || 0;
-      if (Date.now() - lastAt < 10 * 60 * 1000) return;
+      if (!force && Date.now() - lastAt < 10 * 60 * 1000) return;
       const main = await firestoreGet("main");
       if (!main) return;
       const count = Number(main.fields.chunks.integerValue);
@@ -1692,12 +1706,12 @@
       }
     }
 
-    async function pushToCloud() {
+    async function pushToCloud(forceSnapshot) {
       if (!cloud.idToken || cloud.pushing) { cloud.dirty = true; return; }
       cloud.pushing = true;
       cloud.dirty = false;
       try {
-        await snapshotCloudPrev();
+        await snapshotCloudPrev(forceSnapshot);
         const text = collectCloudData();
         const CHUNK = 700000;
         const chunks = [];
@@ -1711,6 +1725,7 @@
           chunks: { integerValue: String(chunks.length) },
         });
         store.set("tv_cloud_at", String(now));
+        store.remove("tv_needs_push");
         setCloudStatus("同期済み " + cloudTimeLabel(now));
       } catch (e) {
         cloud.dirty = true;
@@ -1743,17 +1758,37 @@
       return { updatedAt, data: JSON.parse(text) };
     }
 
+    // 端末側とクラウド側の中身が食い違っているか（書き出し時刻などは除く）
+    function cloudDataDiffers(remoteData) {
+      const pick = d => JSON.stringify({
+        channels: d.channels,
+        programs: d.programs || {},
+        masters: d.masters || {},
+        theme: d.theme || null,
+        font: d.font || null,
+        lastDate: d.lastDate || null,
+      });
+      return pick(buildBackup()) !== pick(remoteData || {});
+    }
+
     async function syncWithCloud() {
       try {
         const remote = await pullFromCloud();
         const localAt = Number(store.get("tv_cloud_at")) || 0;
-        if (remote && remote.updatedAt > localAt) {
+        const diverged = !!remote && cloudDataDiffers(remote.data);
+        if (needsPush() && diverged) {
+          // 復旧した端末側を正として送る。クラウド側は「1つ前の状態」に必ず残す
+          await pushToCloud(true);
+        } else if (remote && remote.updatedAt > localAt) {
           applyBackup(remote.data);
           store.set("tv_cloud_at", String(remote.updatedAt));
+          store.remove("tv_needs_push");
           setCloudStatus("同期済み " + cloudTimeLabel(remote.updatedAt));
-        } else if (!remote || localAt > remote.updatedAt) {
+        } else if (!remote || localAt > remote.updatedAt || diverged) {
+          // 同期時刻が同じでも中身が違う場合は、未送信の端末側を送る
           await pushToCloud();
         } else {
+          store.remove("tv_needs_push");
           setCloudStatus("同期済み " + cloudTimeLabel(remote.updatedAt));
         }
       } catch (e) {
@@ -1857,6 +1892,7 @@
     function restoreFromMirror() {
       mirror.getAll().then(all => {
         let restored = false;
+        let restoredData = false;
         Object.entries(all).forEach(([key, value]) => {
           let local = null;
           try { local = localStorage.getItem(key); } catch (e) {}
@@ -1866,8 +1902,10 @@
             store.prime(key, value);
             try { localStorage.setItem(key, value); } catch (e) {}
             restored = true;
+            if (isDataKey(key)) restoredData = true;
           }
         });
+        if (restoredData) markNeedsPush();
         if (restored) {
           loadChannels();
           const lastChannel = store.get("tv_current_channel");
@@ -3164,6 +3202,7 @@
           if (localEmpty || mirrorNewer || (mirrorAt === 0 && localAt === 0 && mirrorLonger)) {
             store.prime(key, value);
             try { localStorage.setItem(key, value); } catch (e) {}
+            if (isDataKey(key) && value !== local) markNeedsPush();
           }
         });
         start();
