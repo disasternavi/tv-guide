@@ -1437,7 +1437,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "2.3.1";
+    const APP_VERSION = "2.3.2";
 
     // 番組は日付ごとに登録される。週を前後に移動して、昔の週や先の週の編成も作れる。
     const DAY_LABELS = ["月", "火", "水", "木", "金", "土", "日"];
@@ -3066,7 +3066,8 @@
         timeToMinutes(p.start) < timeToMinutes(data.end) &&
         timeToMinutes(data.start) < timeToMinutes(p.end)
       );
-      if (overlap && !confirm(`同じ曜日の「${overlap.title}」（${overlap.start}〜${overlap.end}）と時間が重なっています。このまま保存しますか？`)) {
+      if (overlap) {
+        alert(`「${overlap.title}」（${overlap.start}〜${overlap.end}）と時間が重なっています。\n重ならない時間にしてください。`);
         return;
       }
 
@@ -3118,8 +3119,14 @@
           !(existing && p.id === existing.id));
         const dates = repeatDates(
           scope === "all" ? fromDate : data.date, rule);
+        let skipped = 0;
         dates.forEach(dateIso => {
           if (dateIso < fromDate) return;
+          const clash = programs.some(p =>
+            p.date === dateIso &&
+            timeToMinutes(p.start) < timeToMinutes(data.end) &&
+            timeToMinutes(data.start) < timeToMinutes(p.end));
+          if (clash) { skipped++; return; }
           programs.push({
             id: nextId++,
             masterId: master.id,
@@ -3132,7 +3139,9 @@
             visual: "",
           });
         });
-        showToast(`繰り返しを保存しました（${dates.length}回分）`);
+        showToast(skipped
+          ? `繰り返しを保存しました（重なる${skipped}回分は入れていません）`
+          : `繰り返しを保存しました（${dates.length}回分）`);
       }
       savePrograms();
       closeEditModal();
