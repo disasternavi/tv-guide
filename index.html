@@ -833,6 +833,91 @@
     .channel-item .ch-name { font-weight: 700; font-size: 14px; }
 
     /* Toast */
+    .login-overlay {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      z-index: 4000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .login-overlay.show { display: flex; }
+
+    .login-box {
+      width: 100%;
+      max-width: 340px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px 24px;
+    }
+
+    .login-box h1 {
+      font-size: 20px;
+      margin: 0 0 6px;
+      text-align: center;
+    }
+
+    .login-box p {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      margin: 0 0 20px;
+      line-height: 1.6;
+    }
+
+    .login-box label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      margin: 14px 0 6px;
+    }
+
+    .login-box input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 12px;
+      font-size: 16px;
+      font-family: inherit;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .login-btn {
+      width: 100%;
+      margin-top: 20px;
+      padding: 13px;
+      border: none;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .login-btn.sub {
+      margin-top: 10px;
+      background: transparent;
+      color: var(--accent);
+      border: 1px solid var(--accent);
+    }
+
+    .login-error {
+      display: none;
+      margin-top: 14px;
+      font-size: 12px;
+      color: #dc2626;
+      text-align: center;
+      line-height: 1.6;
+    }
+
     .save-warning {
       position: fixed;
       top: 0;
@@ -916,6 +1001,19 @@
   </style>
 </head>
 <body>
+  <div class="login-overlay" id="loginOverlay">
+    <div class="login-box">
+      <h1>番組表</h1>
+      <p>データはクラウドに保存されます。<br>ログインしてください。</p>
+      <label for="loginEmail">メールアドレス</label>
+      <input type="email" id="loginEmail" value="daichimuraga@gmail.com" autocomplete="username">
+      <label for="loginPassword">パスワード</label>
+      <input type="password" id="loginPassword" autocomplete="current-password">
+      <button class="login-btn" id="loginBtn" type="button">ログイン</button>
+      <button class="login-btn sub" id="signupBtn" type="button">初めて使う（パスワードを登録）</button>
+      <div class="login-error" id="loginError"></div>
+    </div>
+  </div>
   <div class="app">
     <header>
       <div class="logo">
@@ -1014,6 +1112,10 @@
       </button>
       <input type="file" id="importFile" accept="application/json,.json" style="display:none;">
       <div style="padding:6px 12px 2px;font-size:11px;color:var(--muted);" id="storageUsage"></div>
+      <div style="padding:2px 12px;font-size:11px;color:var(--muted);" id="cloudStatus">クラウド: 確認中…</div>
+      <button class="menu-item" id="logoutBtn" type="button">
+        <i data-lucide="log-out"></i> ログアウト
+      </button>
     </div>
 
     <div class="menu-footer" id="versionLabel"></div>
@@ -1180,7 +1282,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "1.10.0";
+    const APP_VERSION = "2.0.0";
 
     // 番組は日付ごとに登録される。週を前後に移動して、昔の週や先の週の編成も作れる。
     const DAY_LABELS = ["月", "火", "水", "木", "金", "土", "日"];
@@ -1345,6 +1447,9 @@
             });
           }
           updateWarn();
+          if (/^tv_(channels_v2|programs_|theme|font|last_date|current_channel)/.test(key)) {
+            scheduleCloudPush();
+          }
           return localOk;
         },
         remove(key) {
@@ -1356,6 +1461,239 @@
         },
       };
     })();
+
+    // ===== クラウド保存（Firebase） =====
+    // データはクラウドが正。端末内保存は表示とオフライン作業のための写し。
+    const FIREBASE = {
+      apiKey: "AIzaSyBUphrjQzUv_I7jnEujW3NDKKJMXogteiU",
+      projectId: "tv-guide-e5a1c",
+    };
+    const cloud = {
+      idToken: null,
+      refreshToken: null,
+      email: null,
+      pushing: false,
+      pushTimer: null,
+      dirty: false,
+    };
+
+    function setCloudStatus(text) {
+      const el = document.getElementById("cloudStatus");
+      if (el) el.textContent = "クラウド: " + text;
+    }
+
+    function cloudTimeLabel(ts) {
+      const d = new Date(ts);
+      const pad = v => String(v).padStart(2, "0");
+      return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    async function authRequest(path, body) {
+      const res = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/${path}?key=${FIREBASE.apiKey}`,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const code = (data.error && data.error.message) || "UNKNOWN";
+        throw new Error(code);
+      }
+      return data;
+    }
+
+    function saveAuth() {
+      if (cloud.refreshToken) {
+        store.set("tv_auth", JSON.stringify({ refreshToken: cloud.refreshToken, email: cloud.email }));
+      } else {
+        store.remove("tv_auth");
+      }
+    }
+
+    async function refreshIdToken() {
+      const res = await fetch(
+        `https://securetoken.googleapis.com/v1/token?key=${FIREBASE.apiKey}`,
+        { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(cloud.refreshToken)}` });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error("refresh failed");
+      cloud.idToken = data.id_token;
+      cloud.refreshToken = data.refresh_token;
+      saveAuth();
+    }
+
+    function firestoreUrl(doc) {
+      return `https://firestore.googleapis.com/v1/projects/${FIREBASE.projectId}/databases/(default)/documents/data/${doc}`;
+    }
+
+    async function firestoreGet(doc) {
+      const res = await fetch(firestoreUrl(doc), {
+        headers: { Authorization: `Bearer ${cloud.idToken}` },
+      });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error("firestore get " + res.status);
+      return res.json();
+    }
+
+    async function firestoreSet(doc, fields) {
+      const res = await fetch(firestoreUrl(doc), {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${cloud.idToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ fields }),
+      });
+      if (!res.ok) throw new Error("firestore set " + res.status);
+    }
+
+    function collectCloudData() {
+      const data = buildBackup();
+      return JSON.stringify(data);
+    }
+
+    async function pushToCloud() {
+      if (!cloud.idToken || cloud.pushing) { cloud.dirty = true; return; }
+      cloud.pushing = true;
+      cloud.dirty = false;
+      try {
+        const text = collectCloudData();
+        const CHUNK = 700000;
+        const chunks = [];
+        for (let i = 0; i < text.length; i += CHUNK) chunks.push(text.slice(i, i + CHUNK));
+        for (let i = 0; i < chunks.length; i++) {
+          await firestoreSet("chunk" + i, { text: { stringValue: chunks[i] } });
+        }
+        const now = Date.now();
+        await firestoreSet("main", {
+          updatedAt: { integerValue: String(now) },
+          chunks: { integerValue: String(chunks.length) },
+        });
+        store.set("tv_cloud_at", String(now));
+        setCloudStatus("同期済み " + cloudTimeLabel(now));
+      } catch (e) {
+        cloud.dirty = true;
+        setCloudStatus("未同期（ネット接続を確認）");
+      } finally {
+        cloud.pushing = false;
+        if (cloud.dirty) scheduleCloudPush(3000);
+      }
+    }
+
+    function scheduleCloudPush(delay = 1500) {
+      if (!cloud.idToken) return;
+      cloud.dirty = true;
+      setCloudStatus("保存中…");
+      clearTimeout(cloud.pushTimer);
+      cloud.pushTimer = setTimeout(pushToCloud, delay);
+    }
+
+    async function pullFromCloud() {
+      const main = await firestoreGet("main");
+      if (!main) return null;
+      const updatedAt = Number(main.fields.updatedAt.integerValue);
+      const count = Number(main.fields.chunks.integerValue);
+      let text = "";
+      for (let i = 0; i < count; i++) {
+        const doc = await firestoreGet("chunk" + i);
+        if (!doc) throw new Error("chunk missing");
+        text += doc.fields.text.stringValue;
+      }
+      return { updatedAt, data: JSON.parse(text) };
+    }
+
+    async function syncWithCloud() {
+      try {
+        const remote = await pullFromCloud();
+        const localAt = Number(store.get("tv_cloud_at")) || 0;
+        if (remote && remote.updatedAt > localAt) {
+          applyBackup(remote.data);
+          store.set("tv_cloud_at", String(remote.updatedAt));
+          setCloudStatus("同期済み " + cloudTimeLabel(remote.updatedAt));
+        } else if (!remote || localAt > remote.updatedAt) {
+          await pushToCloud();
+        } else {
+          setCloudStatus("同期済み " + cloudTimeLabel(remote.updatedAt));
+        }
+      } catch (e) {
+        setCloudStatus("未同期（ネット接続を確認）");
+      }
+    }
+
+    function showLogin(message) {
+      document.getElementById("loginOverlay").classList.add("show");
+      const err = document.getElementById("loginError");
+      if (message) { err.textContent = message; err.style.display = "block"; }
+      else err.style.display = "none";
+    }
+
+    function hideLogin() {
+      document.getElementById("loginOverlay").classList.remove("show");
+    }
+
+    async function doLogin(signup) {
+      const email = document.getElementById("loginEmail").value.trim();
+      const password = document.getElementById("loginPassword").value;
+      if (!email || !password) { showLogin("メールアドレスとパスワードを入力してください"); return; }
+      if (signup && password.length < 6) { showLogin("パスワードは6文字以上にしてください"); return; }
+      try {
+        const data = await authRequest(
+          signup ? "accounts:signUp" : "accounts:signInWithPassword",
+          { email, password, returnSecureToken: true });
+        cloud.idToken = data.idToken;
+        cloud.refreshToken = data.refreshToken;
+        cloud.email = data.email;
+        saveAuth();
+        hideLogin();
+        await syncWithCloud();
+      } catch (e) {
+        const messages = {
+          EMAIL_EXISTS: "このメールアドレスは登録済みです。「ログイン」を押してください",
+          INVALID_LOGIN_CREDENTIALS: "メールアドレスかパスワードが違います",
+          INVALID_PASSWORD: "パスワードが違います",
+          EMAIL_NOT_FOUND: "まだ登録されていません。「初めて使う」を押してください",
+          WEAK_PASSWORD: "パスワードは6文字以上にしてください",
+        };
+        showLogin(messages[e.message] || "ログインできませんでした。ネット接続を確認してください");
+      }
+    }
+
+    async function initAuth() {
+      document.getElementById("loginBtn").onclick = () => doLogin(false);
+      document.getElementById("signupBtn").onclick = () => doLogin(true);
+      document.getElementById("loginPassword").addEventListener("keydown", e => {
+        if (e.key === "Enter") doLogin(false);
+      });
+      document.getElementById("logoutBtn").onclick = () => {
+        cloud.idToken = null;
+        cloud.refreshToken = null;
+        cloud.email = null;
+        saveAuth();
+        setCloudStatus("ログアウト中");
+        showLogin();
+      };
+      window.addEventListener("online", () => { if (cloud.dirty) pushToCloud(); });
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden && cloud.idToken) syncWithCloud();
+      });
+
+      let saved = null;
+      try { saved = JSON.parse(store.get("tv_auth") || "null"); } catch (e) {}
+      if (saved && saved.refreshToken) {
+        cloud.refreshToken = saved.refreshToken;
+        cloud.email = saved.email;
+        try {
+          await refreshIdToken();
+          hideLogin();
+          await syncWithCloud();
+          return;
+        } catch (e) {
+          // ネット不調のときは端末の写しで開き、復帰後に同期する
+          if (navigator.onLine === false) {
+            hideLogin();
+            setCloudStatus("未同期（オフライン）");
+            cloud.dirty = true;
+            return;
+          }
+        }
+      }
+      showLogin();
+    }
 
     // 片方の保存先だけ消えていたら、もう片方から戻す
     function restoreFromMirror() {
@@ -2369,6 +2707,7 @@
 
       refreshIcons();
       restoreFromMirror();
+      initAuth();
     }
 
     // ブラウザに保存データを消されにくくするようお願いする
