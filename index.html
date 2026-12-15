@@ -1081,14 +1081,7 @@
     </div>
 
     <div class="menu-section" id="menuEditSection" style="display:none;">
-      <div class="menu-section-title">レギュラー番組</div>
-      <button class="menu-item" id="mastersBtn" type="button">
-        <i data-lucide="library-big"></i> 番組登録（レギュラー）
-      </button>
-      <button class="menu-item" id="placeRegularsBtn" type="button">
-        <i data-lucide="calendar-plus"></i> この週にレギュラーを配置
-      </button>
-      <div class="menu-section-title" style="margin-top:10px;">編成のコピー</div>
+      <div class="menu-section-title">編成のコピー</div>
       <button class="menu-item" id="copyPrevWeekBtn" type="button">
         <i data-lucide="copy"></i> この週を前の週にコピー
       </button>
@@ -1211,6 +1204,39 @@
         <div class="form-group">
           <label>出演者（役割:名前 を1行ずつ）</label>
           <textarea id="fCast" rows="3" placeholder="司会:なびっく"></textarea>
+        </div>
+
+        <div class="form-row" style="align-items:end;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label>繰り返し</label>
+            <select id="fRepeat">
+              <option value="none">今回のみ</option>
+              <option value="daily">毎日</option>
+              <option value="weekly">毎週</option>
+              <option value="weekdays">曜日指定</option>
+              <option value="yearly">毎年</option>
+              <option value="interval">間隔</option>
+            </select>
+          </div>
+          <div class="form-group" id="repeatDetailRow" style="display:none;margin-bottom:0;">
+            <label>終了日</label>
+            <input type="date" id="fRepeatEnd">
+          </div>
+        </div>
+        <div id="repeatWeekdaysRow" style="display:none;margin-top:8px;">
+          <div id="fRepeatWeekdays" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+        </div>
+        <div id="repeatIntervalGroup" style="display:none;margin-top:8px;font-size:13px;">
+          <input type="number" id="fRepeatInterval" min="2" max="365" value="2" inputmode="numeric"
+            style="width:64px;padding:8px;font-size:16px;font-family:inherit;border:1px solid var(--border);border-radius:7px;background:var(--bg);color:var(--text);">
+          日ごと
+        </div>
+        <div id="repeatScopeRow" style="display:none;margin-top:8px;">
+          <select id="fRepeatScope" style="width:100%;padding:9px 11px;background:var(--bg);border:1px solid var(--border);border-radius:7px;color:var(--text);font-family:inherit;font-size:16px;">
+            <option value="once">変更は今回のみ</option>
+            <option value="future">変更は今後すべて</option>
+            <option value="all">変更はすべて（過去の回も）</option>
+          </select>
         </div>
 
         <div class="form-group">
@@ -1385,7 +1411,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "2.1.1";
+    const APP_VERSION = "2.2.0";
 
     // 番組は日付ごとに登録される。週を前後に移動して、昔の週や先の週の編成も作れる。
     const DAY_LABELS = ["月", "火", "水", "木", "金", "土", "日"];
@@ -2576,6 +2602,67 @@
         : "この週は全部配置済みです");
     }
 
+    // ===== 繰り返し =====
+    function repeatDates(baseIso, rule) {
+      const base = parseIso(baseIso);
+      const end = rule.endDate ? parseIso(rule.endDate) : addDays(base, 182);
+      const dates = [];
+      const push = d => { if (d >= base && d <= end) dates.push(isoOf(d)); };
+      if (rule.type === "daily") {
+        for (let d = base; d <= end && dates.length < 400; d = addDays(d, 1)) push(d);
+      } else if (rule.type === "weekly") {
+        for (let d = base; d <= end && dates.length < 400; d = addDays(d, 7)) push(d);
+      } else if (rule.type === "interval") {
+        const step = Math.max(2, rule.interval || 2);
+        for (let d = base; d <= end && dates.length < 400; d = addDays(d, step)) push(d);
+      } else if (rule.type === "yearly") {
+        for (let y = 0; y < 10; y++) {
+          const d = new Date(base.getFullYear() + y, base.getMonth(), base.getDate());
+          if (d > end) break;
+          push(d);
+        }
+      } else if (rule.type === "weekdays") {
+        const days = (rule.weekdays && rule.weekdays.length)
+          ? rule.weekdays : [(base.getDay() + 6) % 7];
+        for (let d = base; d <= end && dates.length < 400; d = addDays(d, 1)) {
+          if (days.includes((d.getDay() + 6) % 7)) push(d);
+        }
+      }
+      return dates;
+    }
+
+    function updateRepeatRows() {
+      const type = document.getElementById("fRepeat").value;
+      const isRepeat = type !== "none";
+      document.getElementById("repeatDetailRow").style.display = isRepeat ? "" : "none";
+      document.getElementById("repeatWeekdaysRow").style.display =
+        type === "weekdays" ? "" : "none";
+      document.getElementById("repeatIntervalGroup").style.display =
+        type === "interval" ? "" : "none";
+      const editId = document.getElementById("editId").value;
+      const editing = editId ? programs.find(p => p.id === parseInt(editId)) : null;
+      document.getElementById("repeatScopeRow").style.display =
+        editing && editing.masterId ? "" : "none";
+    }
+
+    function renderRepeatWeekdays(selected) {
+      const el = document.getElementById("fRepeatWeekdays");
+      el.innerHTML = DAY_LABELS.map((label, i) => `
+        <button type="button" class="btn ${selected.includes(i) ? "btn-primary" : "btn-secondary"}"
+          data-weekday="${i}" style="padding:8px 12px;">${label}</button>`).join("");
+      el.querySelectorAll("[data-weekday]").forEach(btn => {
+        btn.onclick = () => {
+          btn.classList.toggle("btn-primary");
+          btn.classList.toggle("btn-secondary");
+        };
+      });
+    }
+
+    function selectedRepeatWeekdays() {
+      return [...document.querySelectorAll("#fRepeatWeekdays .btn-primary")]
+        .map(b => parseInt(b.dataset.weekday));
+    }
+
     // 番組の長さで枠の高さを決める。30分は1時間の約半分、短い番組は読める限界まで絞る
     function heightFor(dur) {
       const points = [[0,26],[6,28],[10,32],[15,36],[20,42],[30,52],[45,76],[60,100],[90,128],[120,148],[180,190],[240,220]];
@@ -2831,6 +2918,11 @@
       document.getElementById("fEnd").value = "20:00";
       document.getElementById("fVisualData").value = "";
       document.getElementById("visualPreviewArea").innerHTML = "";
+      document.getElementById("fRepeat").value = "none";
+      document.getElementById("fRepeatEnd").value = "";
+      document.getElementById("fRepeatInterval").value = 2;
+      document.getElementById("fRepeatScope").value = "once";
+      renderRepeatWeekdays([currentDay]);
 
       if (id) {
         const p = programs.find(x => x.id === id);
@@ -2854,12 +2946,20 @@
           document.getElementById("fDesc").value = p.description || "";
           document.getElementById("fCast").value = p.cast || "";
           document.getElementById("fVisualData").value = p.visual || "";
+          const master = p.masterId ? masters.find(m => m.id === p.masterId) : null;
+          if (master && master.repeat && master.repeat.type) {
+            document.getElementById("fRepeat").value = master.repeat.type;
+            document.getElementById("fRepeatEnd").value = master.repeat.endDate || "";
+            document.getElementById("fRepeatInterval").value = master.repeat.interval || 2;
+            renderRepeatWeekdays(master.repeat.weekdays || [p.day]);
+          }
           const editVisual = masterVisual(p);
           if (editVisual) document.getElementById("visualPreviewArea").innerHTML =
             `<img src="${editVisual}">` +
             (!p.visual && p.masterId ? `<div style="font-size:11px;color:var(--muted);margin-top:4px;">番組登録のビジュアルを使用中（この回だけ変える場合は画像を選んでください）</div>` : "");
         }
       }
+      updateRepeatRows();
       document.getElementById("editModal").classList.add("show");
       hideSuggestions();
       updateCounts();
@@ -2916,11 +3016,69 @@
         return;
       }
 
-      if (id) {
-        const idx = programs.findIndex(p => p.id === parseInt(id));
-        if (idx !== -1) programs[idx] = { ...programs[idx], ...data };
+      const repeatType = document.getElementById("fRepeat").value;
+      const scope = document.getElementById("fRepeatScope").value;
+      const existing = id ? programs.find(p => p.id === parseInt(id)) : null;
+
+      if (repeatType === "none" || (existing && existing.masterId && scope === "once")) {
+        // 今回のみ
+        if (existing) {
+          const idx = programs.findIndex(p => p.id === existing.id);
+          programs[idx] = { ...existing, ...data };
+        } else {
+          programs.push({ id: nextId++, ...data });
+        }
       } else {
-        programs.push({ id: nextId++, ...data });
+        // 繰り返しとして保存する（既存番組からそのままレギュラー化できる）
+        const rule = {
+          type: repeatType,
+          weekdays: selectedRepeatWeekdays(),
+          interval: parseInt(document.getElementById("fRepeatInterval").value) || 2,
+          endDate: document.getElementById("fRepeatEnd").value || "",
+        };
+        let master = existing && existing.masterId
+          ? masters.find(m => m.id === existing.masterId) : null;
+        const masterData = {
+          day: data.day, start: data.start, end: data.end,
+          genre: data.genre, symbols: data.symbols,
+          production: data.production, title: data.title,
+          description: data.description, cast: data.cast,
+          visual: data.visual || (master ? master.visual : ""),
+          startDate: master ? (master.startDate || "") : data.date,
+          endDate: rule.endDate,
+          repeat: rule,
+        };
+        if (master) {
+          Object.assign(master, masterData);
+        } else {
+          master = { id: nextMasterId++, ...masterData };
+          masters.push(master);
+        }
+        saveMasters();
+
+        const fromDate = scope === "all" && existing
+          ? (master.startDate || data.date) : data.date;
+        // 範囲内の既存の回は作り直す（過去の回は scope=all のときだけ）
+        programs = programs.filter(p =>
+          !(p.masterId === master.id && p.date >= fromDate) &&
+          !(existing && p.id === existing.id));
+        const dates = repeatDates(
+          scope === "all" ? fromDate : data.date, rule);
+        dates.forEach(dateIso => {
+          if (dateIso < fromDate) return;
+          programs.push({
+            id: nextId++,
+            masterId: master.id,
+            date: dateIso,
+            day: (parseIso(dateIso).getDay() + 6) % 7,
+            start: data.start, end: data.end,
+            genre: data.genre, symbols: data.symbols,
+            production: data.production, title: data.title,
+            description: data.description, cast: data.cast,
+            visual: "",
+          });
+        });
+        showToast(`繰り返しを保存しました（${dates.length}回分）`);
       }
       savePrograms();
       closeEditModal();
@@ -3133,8 +3291,7 @@
         };
         reader.readAsText(file);
       };
-      document.getElementById("mastersBtn").onclick = openMasterModal;
-      document.getElementById("placeRegularsBtn").onclick = placeRegulars;
+      document.getElementById("fRepeat").onchange = updateRepeatRows;
       document.getElementById("mCancelBtn").onclick = closeMasterModal;
       document.getElementById("mDeleteBtn").onclick = deleteMaster;
       document.getElementById("masterForm").onsubmit = saveMaster;
