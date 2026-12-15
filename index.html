@@ -406,7 +406,7 @@
       display: grid;
       grid-template-columns: 86px 28px 1fr auto;
       border-bottom: 1px solid var(--border);
-      min-height: 48px;
+      overflow: hidden;
     }
 
     .program-item.editable { cursor: pointer; }
@@ -423,7 +423,15 @@
     .program-item.tiny .time-col { padding: 2px 8px; }
     .program-item.tiny .time-end { display: none; }
     .program-item.tiny .genre-bar svg { width: 14px; height: 14px; }
+    .program-item.short .time-col { padding: 1px 8px; gap: 0; line-height: 1.15; }
+    .program-item.short .time-start { font-size: 12px; }
+    .program-item.short .time-end { font-size: 10px; }
+    .program-item.mid .time-col { padding: 4px 8px; line-height: 1.2; }
+    .program-item.mid .program-body { padding: 4px 14px; }
     .program-item.mid .program-desc { -webkit-line-clamp: 2; }
+    .program-item.mid1 .program-desc { -webkit-line-clamp: 1; }
+    .program-item.long1 .program-desc { -webkit-line-clamp: 3; }
+    .program-item.long2 .program-desc { -webkit-line-clamp: 4; }
     .program-item.undecided { cursor: pointer; }
     .program-item.undecided .genre-bar { background: var(--border); }
     .program-item.undecided .program-title { color: var(--muted); font-weight: 400; }
@@ -522,7 +530,7 @@
     .program-visual {
       width: 72px;
       height: 100%;
-      min-height: 52px;
+      min-height: 0;
       object-fit: cover;
       background: var(--bg);
       border-left: 1px solid var(--border);
@@ -549,14 +557,29 @@
 
     .modal-overlay.show { display: flex; }
 
+    /* モーダルが開いている間は後ろをスクロールさせない */
+    body:has(.modal-overlay.show),
+    body:has(.login-overlay.show),
+    body:has(.side-menu.show) {
+      overflow: hidden;
+    }
+
+    .modal-overlay {
+      overscroll-behavior: contain;
+      touch-action: none;
+    }
+
     .modal {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 14px;
       width: 100%;
       max-width: 520px;
-      max-height: 90vh;
+      max-height: 90dvh;
       overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
       padding: 24px;
     }
 
@@ -1414,7 +1437,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "2.3.0";
+    const APP_VERSION = "2.3.1";
 
     // 番組は日付ごとに登録される。週を前後に移動して、昔の週や先の週の編成も作れる。
     const DAY_LABELS = ["月", "火", "水", "木", "金", "土", "日"];
@@ -2681,24 +2704,24 @@
       }
 
       const items = [];
-      list.forEach((p, i) => {
-        if (i > 0) {
-          const prevEnd = timeToMinutes(list[i - 1].end);
-          const start = timeToMinutes(p.start);
-          if (start > prevEnd) {
-            items.push({ undecided: true, start: list[i - 1].end, end: p.start });
-          }
+      let coveredUntil = -1, coveredLabel = "";
+      list.forEach(p => {
+        const start = timeToMinutes(p.start);
+        if (coveredUntil >= 0 && start > coveredUntil) {
+          items.push({ undecided: true, start: coveredLabel, end: p.start });
         }
         items.push(p);
+        const end = timeToMinutes(p.end);
+        if (end > coveredUntil) { coveredUntil = end; coveredLabel = p.end; }
       });
 
       el.innerHTML = items.map(p => {
         if (p.undecided) {
           const dur = Math.max(1, timeToMinutes(p.end) - timeToMinutes(p.start));
           const height = heightFor(dur);
-          const sizeClass = dur <= 10 ? "short tiny" : dur <= 30 ? "short" : dur <= 60 ? "mid" : "";
+          const sizeClass = dur <= 15 ? "short tiny" : dur <= 30 ? "short" : dur <= 40 ? "mid mid1" : dur <= 60 ? "mid" : dur <= 75 ? "long1" : dur <= 90 ? "long2" : "";
           return `
-          <div class="program-item undecided ${sizeClass}" data-undecided="${p.start}-${p.end}" style="min-height:${height}px">
+          <div class="program-item undecided ${sizeClass}" data-undecided="${p.start}-${p.end}" style="height:${height}px">
             <div class="time-col">
               <div class="time-start">${escapeHtml(p.start)}</div>
               <div class="time-end">〜${escapeHtml(p.end)}</div>
@@ -2715,13 +2738,13 @@
         }
         const dur = Math.max(1, timeToMinutes(p.end) - timeToMinutes(p.start));
         const height = heightFor(dur);
-        const sizeClass = dur <= 10 ? "short tiny" : dur <= 30 ? "short" : dur <= 60 ? "mid" : "";
+        const sizeClass = dur <= 15 ? "short tiny" : dur <= 30 ? "short" : dur <= 40 ? "mid mid1" : dur <= 60 ? "mid" : dur <= 75 ? "long1" : dur <= 90 ? "long2" : "";
         const gClass = GENRE_CLASS[p.genre] || "";
         const vSrc = masterVisual(p);
         const visual = vSrc ? `<img class="program-visual" src="${vSrc}" onerror="this.style.display='none'">` : `<div class="program-visual"></div>`;
 
         return `
-          <div class="program-item ${isEditMode?"editable":""} ${sizeClass}" data-id="${p.id}" style="min-height:${height}px">
+          <div class="program-item ${isEditMode?"editable":""} ${sizeClass}" data-id="${p.id}" style="height:${height}px">
             <div class="time-col">
               <div class="time-start">${escapeHtml(p.start)}</div>
               <div class="time-end">〜${escapeHtml(p.end)}</div>
