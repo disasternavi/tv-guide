@@ -424,6 +424,9 @@
     .program-item.tiny .time-end { display: none; }
     .program-item.tiny .genre-bar svg { width: 14px; height: 14px; }
     .program-item.mid .program-desc { -webkit-line-clamp: 2; }
+    .program-item.undecided { cursor: pointer; }
+    .program-item.undecided .genre-bar { background: var(--border); }
+    .program-item.undecided .program-title { color: var(--muted); font-weight: 400; }
     .program-item.editable:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 
     .time-col {
@@ -1411,7 +1414,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "2.2.0";
+    const APP_VERSION = "2.3.0";
 
     // 番組は日付ごとに登録される。週を前後に移動して、昔の週や先の週の編成も作れる。
     const DAY_LABELS = ["月", "火", "水", "木", "金", "土", "日"];
@@ -2663,18 +2666,9 @@
         .map(b => parseInt(b.dataset.weekday));
     }
 
-    // 番組の長さで枠の高さを決める。30分は1時間の約半分、短い番組は読める限界まで絞る
+    // 枠の高さは番組の長さに比例させる（1分=1.7px、読める下限26px、上限なし＝30時間まで比例）
     function heightFor(dur) {
-      const points = [[0,26],[6,28],[10,32],[15,36],[20,42],[30,52],[45,76],[60,100],[90,128],[120,148],[180,190],[240,220]];
-      if (dur >= 240) return 220;
-      for (let i = 1; i < points.length; i++) {
-        if (dur <= points[i][0]) {
-          const [x0, y0] = points[i - 1];
-          const [x1, y1] = points[i];
-          return Math.round(y0 + (y1 - y0) * (dur - x0) / (x1 - x0));
-        }
-      }
-      return 220;
+      return Math.round(Math.max(26, dur * 1.7));
     }
 
     function renderSchedule() {
@@ -2686,7 +2680,39 @@
         return;
       }
 
-      el.innerHTML = list.map(p => {
+      const items = [];
+      list.forEach((p, i) => {
+        if (i > 0) {
+          const prevEnd = timeToMinutes(list[i - 1].end);
+          const start = timeToMinutes(p.start);
+          if (start > prevEnd) {
+            items.push({ undecided: true, start: list[i - 1].end, end: p.start });
+          }
+        }
+        items.push(p);
+      });
+
+      el.innerHTML = items.map(p => {
+        if (p.undecided) {
+          const dur = Math.max(1, timeToMinutes(p.end) - timeToMinutes(p.start));
+          const height = heightFor(dur);
+          const sizeClass = dur <= 10 ? "short tiny" : dur <= 30 ? "short" : dur <= 60 ? "mid" : "";
+          return `
+          <div class="program-item undecided ${sizeClass}" data-undecided="${p.start}-${p.end}" style="min-height:${height}px">
+            <div class="time-col">
+              <div class="time-start">${escapeHtml(p.start)}</div>
+              <div class="time-end">〜${escapeHtml(p.end)}</div>
+            </div>
+            <div class="genre-bar"></div>
+            <div class="program-body">
+              <div class="program-header">
+                <span class="program-title">未定</span>
+              </div>
+            </div>
+            <div class="program-visual"></div>
+          </div>
+        `;
+        }
         const dur = Math.max(1, timeToMinutes(p.end) - timeToMinutes(p.start));
         const height = heightFor(dur);
         const sizeClass = dur <= 10 ? "short tiny" : dur <= 30 ? "short" : dur <= 60 ? "mid" : "";
@@ -2715,6 +2741,11 @@
 
       el.querySelectorAll(".program-item").forEach(item => {
         item.onclick = () => {
+          if (item.dataset.undecided) {
+            const [start, end] = item.dataset.undecided.split("-");
+            openUndecidedModal(start, end);
+            return;
+          }
           const id = parseInt(item.dataset.id);
           if (isEditMode) openEditModal(id);
           else openDetailModal(id);
@@ -3172,6 +3203,20 @@
       }
 
       document.getElementById("detailContent").innerHTML = html;
+      document.getElementById("detailModal").classList.add("show");
+      refreshIcons();
+    }
+
+    function openUndecidedModal(start, end) {
+      document.getElementById("detailContent").innerHTML = `
+        <div class="detail-title-row"><h2>未定</h2></div>
+        <div class="detail-meta">
+          <span><span class="meta-label">放送時間</span> ${escapeHtml(start)} 〜 ${escapeHtml(end)}</span>
+        </div>
+        <div class="detail-card"><div class="card-body">
+          <div class="card-value">この時間はまだ決まっていません。</div>
+        </div></div>
+      `;
       document.getElementById("detailModal").classList.add("show");
       refreshIcons();
     }
