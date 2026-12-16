@@ -2,7 +2,8 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" id="themeColorMeta" content="#0d0d12">
   <title>番組表</title>
   <script src="https://unpkg.com/lucide@latest"></script>
   <style>
@@ -34,7 +35,16 @@
 
     /* 入力欄は16px未満だとiPhoneが勝手に拡大するので全て16px以上に */
     input, select, textarea { font-size: 16px; }
+    html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
     body { touch-action: manipulation; }
+    button, .day-tab, .menu-item, .week-btn, .icon-btn {
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    button, .icon-btn, .week-btn { transition: transform 0.12s cubic-bezier(0.23, 1, 0.32, 1); }
+    button:active, .icon-btn:active, .week-btn:active, .day-tab:active { transform: scale(0.97); }
+    .program-item:active { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 
     body {
       font-family: var(--font);
@@ -42,13 +52,14 @@
       color: var(--text);
       line-height: 1.45;
       min-height: 100vh;
+      min-height: 100dvh;
       transition: background 0.25s, color 0.25s;
     }
 
     .app {
       max-width: 980px;
       margin: 0 auto;
-      padding: 16px;
+      padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px));
     }
 
     /* Header */
@@ -129,8 +140,11 @@
       transition: background 0.15s;
     }
 
-    .icon-btn:hover {
-      background: var(--accent-dark);
+    @media (hover: hover) and (pointer: fine) {
+      .icon-btn:hover { background: var(--accent-dark); }
+      .menu-item:hover { background: var(--accent-dark); }
+      .week-btn:hover { background: var(--accent-dark); }
+      .program-item.editable:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
     }
 
     /* アイコンが読み込めたら代わりの文字は消す */
@@ -163,7 +177,7 @@
       border-left: 1px solid var(--border);
       z-index: 910;
       transform: translateX(100%);
-      transition: transform 0.28s ease;
+      transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
       display: flex;
       flex-direction: column;
       overflow-y: auto;
@@ -174,7 +188,7 @@
     }
 
     .menu-header {
-      padding: 20px;
+      padding: calc(20px + env(safe-area-inset-top, 0px)) 20px 20px;
       border-bottom: 1px solid var(--border);
       display: flex;
       justify-content: space-between;
@@ -213,10 +227,6 @@
       width: 100%;
       text-align: left;
       font-family: inherit;
-    }
-
-    .menu-item:hover {
-      background: var(--accent-dark);
     }
 
     .menu-item.active {
@@ -297,8 +307,6 @@
       cursor: pointer;
       white-space: nowrap;
     }
-
-    .week-btn:hover { background: var(--accent-dark); }
 
     #weekLabel {
       font-size: 13px;
@@ -435,7 +443,6 @@
     .program-item.undecided { cursor: pointer; }
     .program-item.undecided .genre-bar { background: var(--border); }
     .program-item.undecided .program-title { color: var(--muted); font-weight: 400; }
-    .program-item.editable:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 
     .time-col {
       padding: 10px 8px;
@@ -951,7 +958,7 @@
       right: 0;
       background: #b91c1c;
       color: #fff;
-      padding: 12px 16px;
+      padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
       font-size: 13px;
       font-weight: 700;
       text-align: center;
@@ -976,7 +983,7 @@
     .toast {
       position: fixed;
       left: 50%;
-      bottom: 24px;
+      bottom: calc(24px + env(safe-area-inset-bottom, 0px));
       transform: translateX(-50%) translateY(20px);
       background: #2a2a3a;
       color: #fff;
@@ -988,7 +995,7 @@
       z-index: 2000;
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.25s, transform 0.25s;
+      transition: opacity 0.25s cubic-bezier(0.23, 1, 0.32, 1), transform 0.25s cubic-bezier(0.23, 1, 0.32, 1);
       box-shadow: 0 8px 24px rgba(0,0,0,0.35);
     }
 
@@ -1437,7 +1444,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "2.3.3";
+    const APP_VERSION = "2.3.4";
 
     // 番組は日付ごとに登録される。週を前後に移動して、昔の週や先の週の編成も作れる。
     const DAY_LABELS = ["月", "火", "水", "木", "金", "土", "日"];
@@ -2367,7 +2374,13 @@
       if (sel) sel.value = f.id;
     }
 
+    function syncThemeColor() {
+      const meta = document.getElementById("themeColorMeta");
+      if (meta) meta.setAttribute("content", isLight ? "#f4f5f7" : "#0d0d12");
+    }
+
     function syncThemeButton() {
+      syncThemeColor();
       document.getElementById("themeLabel").textContent = isLight ? "ダークモードに切替" : "ライトモードに切替";
       const icon = document.getElementById("themeIcon");
       if (icon) icon.setAttribute("data-lucide", isLight ? "sun" : "moon");
