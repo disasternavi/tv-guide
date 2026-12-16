@@ -1437,7 +1437,7 @@
   </div>
 
   <script>
-    const APP_VERSION = "2.3.2";
+    const APP_VERSION = "2.3.3";
 
     // 番組は日付ごとに登録される。週を前後に移動して、昔の週や先の週の編成も作れる。
     const DAY_LABELS = ["月", "火", "水", "木", "金", "土", "日"];
@@ -3093,11 +3093,22 @@
         };
         let master = existing && existing.masterId
           ? masters.find(m => m.id === existing.masterId) : null;
+        // 今回変えた項目だけを他の回へ広げる。変えていない項目は、
+        // 各回に手で入れた内容・出演者・ビジュアルなどをそのまま残す。
+        const repeatFields = ["start","end","genre","symbols","production",
+          "title","description","cast","visual"];
+        const changedField = {};
+        repeatFields.forEach(f => {
+          changedField[f] = !existing || !master ||
+            String(data[f] || "") !== String(existing[f] || "");
+        });
+        const masterField = f =>
+          (master && !changedField[f]) ? master[f] : data[f];
         const masterData = {
-          day: data.day, start: data.start, end: data.end,
-          genre: data.genre, symbols: data.symbols,
-          production: data.production, title: data.title,
-          description: data.description, cast: data.cast,
+          day: data.day, start: masterField("start"), end: masterField("end"),
+          genre: masterField("genre"), symbols: masterField("symbols"),
+          production: masterField("production"), title: masterField("title"),
+          description: masterField("description"), cast: masterField("cast"),
           visual: data.visual || (master ? master.visual : ""),
           startDate: master ? (master.startDate || "") : data.date,
           endDate: rule.endDate,
@@ -3113,30 +3124,56 @@
 
         const fromDate = scope === "all" && existing
           ? (master.startDate || data.date) : data.date;
+        // 作り直す前の各回を日付ごとに控えておき、変えていない項目は引き継ぐ
+        const previousByDate = {};
+        programs.forEach(p => {
+          if (p.masterId === master.id && p.date >= fromDate)
+            previousByDate[p.date] = p;
+        });
+        if (existing && !previousByDate[existing.date])
+          previousByDate[existing.date] = existing;
         // 範囲内の既存の回は作り直す（過去の回は scope=all のときだけ）
         programs = programs.filter(p =>
           !(p.masterId === master.id && p.date >= fromDate) &&
           !(existing && p.id === existing.id));
         const dates = repeatDates(
           scope === "all" ? fromDate : data.date, rule);
+        // 日付が同じ回同士をまず対応付け、曜日変更などで日付がずれた回は
+        // 残った回同士を順番に対応付ける（手入力が消えないように）
+        const effectiveDates = dates.filter(d => d >= fromDate);
+        const unmatchedPrev = Object.values(previousByDate)
+          .sort((a, b) => a.date < b.date ? -1 : 1)
+          .filter(p => !effectiveDates.includes(p.date));
+        const previousForNewDate = {};
+        effectiveDates.forEach(dateIso => {
+          previousForNewDate[dateIso] = previousByDate[dateIso] ||
+            unmatchedPrev.shift() || null;
+        });
         let skipped = 0;
         dates.forEach(dateIso => {
           if (dateIso < fromDate) return;
+          const prevForClash = previousForNewDate[dateIso];
+          const effStart = (prevForClash && !changedField.start) ? prevForClash.start : data.start;
+          const effEnd = (prevForClash && !changedField.end) ? prevForClash.end : data.end;
           const clash = programs.some(p =>
             p.date === dateIso &&
-            timeToMinutes(p.start) < timeToMinutes(data.end) &&
-            timeToMinutes(data.start) < timeToMinutes(p.end));
+            timeToMinutes(p.start) < timeToMinutes(effEnd) &&
+            timeToMinutes(effStart) < timeToMinutes(p.end));
           if (clash) { skipped++; return; }
+          const prev = previousForNewDate[dateIso];
+          const keep = f => (prev && !changedField[f]) ? prev[f]
+            : (!changedField[f] && master) ? master[f] : data[f];
           programs.push({
             id: nextId++,
             masterId: master.id,
             date: dateIso,
             day: (parseIso(dateIso).getDay() + 6) % 7,
-            start: data.start, end: data.end,
-            genre: data.genre, symbols: data.symbols,
-            production: data.production, title: data.title,
-            description: data.description, cast: data.cast,
-            visual: "",
+            start: keep("start"), end: keep("end"),
+            genre: keep("genre"), symbols: keep("symbols"),
+            production: keep("production"), title: keep("title"),
+            description: keep("description"), cast: keep("cast"),
+            // ビジュアルを変えたときは登録側の1枚を使う。変えていない回はその回の画像を残す
+            visual: (prev && !changedField.visual) ? (prev.visual || "") : "",
           });
         });
         showToast(skipped
