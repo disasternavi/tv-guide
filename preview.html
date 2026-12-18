@@ -1037,7 +1037,8 @@ body{overscroll-behavior:none}
 button,a,[role="button"]{touch-action:manipulation}
 button:active,a:active{transform:scale(.97)}
 button,a{transition:transform .12s cubic-bezier(.23,1,.32,1)}
-@media (hover:none){*:hover{transition:none}}
+summary,.program-item,.day-tab{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+summary:active{opacity:.65}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
 </head>
@@ -1452,7 +1453,7 @@ button,a{transition:transform .12s cubic-bezier(.23,1,.32,1)}
   </div>
 
   <script>
-    const APP_VERSION = "2.3.4";
+    const APP_VERSION = "2.3.5";
 
     // 番組は日付ごとに登録される。週を前後に移動して、昔の週や先の週の編成も作れる。
     const DAY_LABELS = ["月", "火", "水", "木", "金", "土", "日"];
